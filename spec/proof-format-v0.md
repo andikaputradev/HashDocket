@@ -22,6 +22,7 @@ Spesifikasi ini dipublikasikan agar pihak ketiga dapat membangun verifier sendir
 | Domain EIP-712 | `{name: "HashDocket", version: "0"}`, tanpa `chainId` dan `verifyingContract`                       |
 | `IssuerBatch`  | `IssuerBatch(bytes32 issuerId,bytes32 issuerRoot,uint64 batchSeq,uint32 leafCount,uint64 issuedAt)` |
 | `Revocation`   | `Revocation(bytes32 issuerId,bytes32 leaf,uint8 reason)`                                            |
+| `KeyRejection` | `KeyRejection(bytes32 issuerId,address signer,uint64 validFrom)`                                    |
 
 Nilai heksadesimal setiap konstanta tercantum di `spec/vectors/v0.json` bagian `constants`.
 
@@ -41,6 +42,10 @@ Nilai heksadesimal setiap konstanta tercantum di `spec/vectors/v0.json` bagian `
 Super tree boleh memuat leaf checkpoint log audit di samping `superLeaf` (lihat bagian berikut). Leaf tersebut tidak memengaruhi verifikasi dokumen karena path dari `superLeaf` tetap mengarah ke `superRoot` yang sama.
 
 Node internal pada langkah 7 kompatibel dengan `MerkleProof.verify` OpenZeppelin, dan kompatibilitas ini diuji di `contracts/test/Vectors.t.sol`.
+
+## Jeda aktivasi dan penolakan kunci
+
+Kunci yang ditambahkan ke `IssuerRegistry` baru berlaku pada `validFrom = waktu penambahan + keyActivationDelay`, dan kunci yang dipensiunkan berhenti berlaku pada `waktu pensiun + keyActivationDelay`. Selama `block.timestamp < validFrom`, kunci aktif lain milik penerbit yang sama dapat menandatangani pesan EIP-712 `KeyRejection` dengan domain yang sama seperti `IssuerBatch`. `validFrom` ikut ditandatangani sehingga penolakan terikat pada satu penambahan kunci tertentu. Setelah ditolak, `compromisedAt = validFrom`, sehingga `keyStatusAt` tidak pernah mengembalikan Active untuk kunci itu. Contoh ada di `spec/vectors/v0.json` bagian `keyRejection`.
 
 ## Checkpoint log audit
 

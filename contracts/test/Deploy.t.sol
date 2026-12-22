@@ -12,8 +12,13 @@ contract DeployTest is Test {
     }
 
     function _roles(uint48 delay) internal returns (Deploy.Roles memory r) {
+        r = _roles(delay, 12 hours);
+    }
+
+    function _roles(uint48 delay, uint64 keyDelay) internal returns (Deploy.Roles memory r) {
         r = Deploy.Roles(
             delay,
+            keyDelay,
             makeAddr("admin"),
             makeAddr("governor"),
             makeAddr("guardian"),
@@ -33,6 +38,16 @@ contract DeployTest is Test {
         assertTrue(d.revocations.hasRole(d.revocations.GUARDIAN_ROLE(), r.guardian));
         assertEq(address(d.revocations.issuerRegistry()), address(d.issuers));
         assertEq(d.anchors.defaultAdminDelay(), 2 days);
+        assertEq(d.issuers.keyActivationDelay(), 12 hours);
+    }
+
+    function test_RevertWhen_ShortKeyActivationDelayOutsideLocalChain() public {
+        vm.chainId(84_532);
+        Deploy.Roles memory r = _roles(2 days, 30 minutes);
+        vm.expectRevert(
+            abi.encodeWithSelector(Deploy.KeyActivationDelayTooShort.selector, uint64(30 minutes))
+        );
+        script.deploy(r);
     }
 
     function test_RevertWhen_ShortDelayOutsideLocalChain() public {
@@ -44,6 +59,7 @@ contract DeployTest is Test {
 
     function test_ShortDelayAllowedOnLocalChain() public {
         vm.chainId(31_337);
-        script.deploy(_roles(0));
+        Deploy.Deployment memory d = script.deploy(_roles(0, 0));
+        assertEq(d.issuers.keyActivationDelay(), 0);
     }
 }

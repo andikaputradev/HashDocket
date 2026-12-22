@@ -3,7 +3,8 @@ import { loadIssuerConfig } from "./config.js";
 import { IssuancePipeline, type Logger } from "./pipeline.js";
 import { ViemChainReader } from "@hashdocket/proof-format";
 import { chainKeyGuard } from "./key-guard.js";
-import { createRuntime, registriesOf } from "./runtime.js";
+import { KeyWatcher } from "./key-watch.js";
+import { createRuntime, keyRegistryOf, registriesOf } from "./runtime.js";
 
 const WORKER_LOCK_KEY = 0x4844_0001;
 
@@ -48,8 +49,17 @@ async function main(): Promise<void> {
       }),
       registry,
       now,
+      BigInt(config.KEY_GUARD_MARGIN_MINUTES * 60),
     ),
     now,
+    log,
+  });
+
+  const keyWatcher = new KeyWatcher({
+    store: runtime.store,
+    staff: runtime.staff,
+    signers: runtime.signers,
+    registry: keyRegistryOf(config),
     log,
   });
 
@@ -75,6 +85,25 @@ async function main(): Promise<void> {
           log.info(result, "cycle done");
       } catch (error) {
         log.error({ err: error instanceof Error ? error.message : String(error) }, "cycle failed");
+      }
+      try {
+        const watched = await keyWatcher.scan();
+        if (watched !== null && watched.events > 0) {
+          log.info(
+            {
+              fromBlock: watched.fromBlock.toString(),
+              toBlock: watched.toBlock.toString(),
+              events: watched.events,
+              unexpected: watched.unexpected,
+            },
+            "key watch",
+          );
+        }
+      } catch (error) {
+        log.error(
+          { err: error instanceof Error ? error.message : String(error) },
+          "key watch failed",
+        );
       }
       await sleep(config.WORKER_INTERVAL_SECONDS * 1000, undefined, {
         signal: controller.signal,

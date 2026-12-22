@@ -1,8 +1,11 @@
 import { parseArgs } from "node:util";
 import pg from "pg";
-import { isAddress } from "viem";
+import { getAddress, isAddress } from "viem";
 import { ViemChainReader, issuerIdFromDid } from "@hashdocket/proof-format";
+import { loadIssuerConfig } from "./config.js";
 import { chainKeyGuard } from "./key-guard.js";
+import { rejectPendingKey } from "./key-watch.js";
+import { createRuntime, keyRegistryOf } from "./runtime.js";
 import { SignerFactory } from "./signer-factory.js";
 import { hashToken, newToken } from "./auth.js";
 import { generateApiKey, hashApiKey } from "./keys.js";
@@ -15,7 +18,9 @@ const USAGE = `usage:
   hashdocket-issuer create-staff --did <issuer did> --name <staff name> --role admin|operator|viewer \\
     --dashboard-url <dashboard url> [--invite-hours <1..168>]
   hashdocket-issuer set-signer --did <issuer did> --signer aws-kms|local-dev --signer-ref <ref> \\
-    --rpc-url <url> --chain-id <id> --issuer-registry <address>`;
+    --rpc-url <url> --chain-id <id> --issuer-registry <address>
+  hashdocket-issuer expect-key --did <issuer did> --key <address>
+  hashdocket-issuer reject-key --did <issuer did> --key <address>`;
 
 const DID = /^did:[a-z0-9]+:[A-Za-z0-9.%:_-]{1,500}$/;
 
@@ -215,11 +220,77 @@ async function setSigner(args: string[]): Promise<void> {
   }
 }
 
+function didAndKey(args: string[]): { did: string; key: `0x${string}` } {
+  const { values } = parseArgs({
+    args,
+    options: { did: { type: "string" }, key: { type: "string" } },
+    strict: true,
+  });
+  const { did, key } = values;
+  if (did === undefined || key === undefined) throw new Error(USAGE);
+  if (!DID.test(did)) throw new Error("invalid DID");
+  if (!isAddress(key)) throw new Error("invalid key address");
+  return { did, key: getAddress(key) };
+}
+
+async function expectKey(args: string[]): Promise<void> {
+  const { did, key } = didAndKey(args);
+  const issuerId = issuerIdFromDid(did);
+  const pool = new pg.Pool({ connectionString: databaseUrl(), max: 1 });
+  try {
+    const store = new IssuanceStore(pool);
+    const staff = new StaffStore(pool);
+    if ((await store.issuerById(issuerId)) === null) throw new Error("issuer not found");
+    await store.withTransaction(async (db) => {
+      await store.expectKey(db, issuerId, key);
+      await staff.audit(db, {
+        issuerId,
+        actor: { kind: "cli" },
+        action: "issuer.key_expected",
+        details: { signer: key },
+      });
+    });
+    process.stdout.write(`${JSON.stringify({ issuerId, expected: key }, null, 2)}\n`);
+  } finally {
+    await pool.end();
+  }
+}
+
+async function rejectKey(args: string[]): Promise<void> {
+  const { did, key } = didAndKey(args);
+  const config = loadIssuerConfig();
+  const runtime = await createRuntime(config);
+  try {
+    const issuer = await runtime.store.issuerById(issuerIdFromDid(did));
+    if (issuer === null) throw new Error("issuer not found");
+    const outcome = await rejectPendingKey(
+      {
+        store: runtime.store,
+        staff: runtime.staff,
+        signers: runtime.signers,
+        registry: keyRegistryOf(config, runtime.chain.account),
+        now: () => BigInt(Math.floor(Date.now() / 1000)),
+      },
+      issuer,
+      key,
+      { kind: "cli" },
+    );
+    process.stdout.write(
+      `${JSON.stringify(outcome, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v), 2)}\n`,
+    );
+    if (outcome.kind !== "rejected") process.exitCode = 1;
+  } finally {
+    await runtime.pool.end();
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "create-issuer") return createIssuer(rest);
   if (command === "create-staff") return createStaff(rest);
   if (command === "set-signer") return setSigner(rest);
+  if (command === "expect-key") return expectKey(rest);
+  if (command === "reject-key") return rejectKey(rest);
   throw new Error(USAGE);
 }
 

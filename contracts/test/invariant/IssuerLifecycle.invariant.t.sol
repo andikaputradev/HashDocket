@@ -2,6 +2,7 @@
 pragma solidity 0.8.39;
 
 import {Test} from "forge-std/Test.sol";
+import {HashDocketHashes} from "../../src/HashDocketHashes.sol";
 import {IssuerRegistry} from "../../src/IssuerRegistry.sol";
 
 contract IssuerLifecycleHandler is Test {
@@ -14,18 +15,25 @@ contract IssuerLifecycleHandler is Test {
         keccak256("did:web:b.contoh.id"),
         keccak256("did:web:c.contoh.id")
     ];
-    address[3] internal signerPool = [address(0xA11CE), address(0xB0B), address(0xCA7)];
+    uint256[3] internal keyPool = [uint256(0xA11CE), uint256(0xB0B), uint256(0xCA7)];
+    address[3] internal signerPool;
 
     mapping(bytes32 issuerId => bool) public everRevoked;
     mapping(bytes32 issuerId => mapping(address signer => IssuerRegistry.KeyRecord)) internal
         firstSeen;
     uint256 public calls;
     uint256 public keysAddedAfterRevocation;
+    uint256 public delayViolations;
+    uint256 public rejections;
+    mapping(bytes32 issuerId => mapping(address signer => bool)) public rejected;
 
     constructor(IssuerRegistry registry_, address governor_, address guardian_) {
         registry = registry_;
         governor = governor_;
         guardian = guardian_;
+        for (uint256 k = 0; k < 3; k++) {
+            signerPool[k] = vm.addr(keyPool[k]);
+        }
     }
 
     function issuerAt(uint256 i) external view returns (bytes32) {
@@ -45,7 +53,7 @@ contract IssuerLifecycleHandler is Test {
     }
 
     function warp(uint32 by) external {
-        vm.warp(block.timestamp + bound(by, 1, 30 days));
+        vm.warp(block.timestamp + bound(by, 1, 12 hours));
     }
 
     function register(uint8 i) external {
@@ -90,6 +98,10 @@ contract IssuerLifecycleHandler is Test {
         if (registry.keyOf(id, signer).validFrom != 0) return;
         vm.prank(governor);
         registry.addKey(id, signer);
+        if (registry.keyOf(id, signer).validFrom != block.timestamp + registry.keyActivationDelay())
+        {
+            delayViolations++;
+        }
         _remember(id, signer);
         calls++;
     }
@@ -101,6 +113,11 @@ contract IssuerLifecycleHandler is Test {
         if (key.validFrom == 0 || key.validUntil != 0) return;
         vm.prank(governor);
         registry.retireKey(id, signer);
+        if (
+            registry.keyOf(id, signer).validUntil != block.timestamp + registry.keyActivationDelay()
+        ) {
+            delayViolations++;
+        }
         _remember(id, signer);
         calls++;
     }
@@ -115,6 +132,29 @@ contract IssuerLifecycleHandler is Test {
         registry.markCompromised(id, signer, since);
         _remember(id, signer);
         calls++;
+    }
+
+    function reject(uint8 i, uint8 j, uint8 a) external {
+        bytes32 id = issuerPool[i % 3];
+        address signer = signerPool[j % 3];
+        IssuerRegistry.KeyRecord memory key = registry.keyOf(id, signer);
+        if (key.validFrom == 0) return;
+        uint256 approverKey = keyPool[a % 3];
+        for (uint256 k = 0; k < 3; k++) {
+            uint256 candidate = keyPool[(a + k) % 3];
+            if (vm.addr(candidate) != signer && registry.canRevoke(id, vm.addr(candidate))) {
+                approverKey = candidate;
+                break;
+            }
+        }
+        bytes32 digest = HashDocketHashes.keyRejectionDigest(id, signer, key.validFrom);
+        (uint8 v, bytes32 r, bytes32 sig) = vm.sign(approverKey, digest);
+        try registry.rejectPendingKey(id, signer, abi.encodePacked(r, sig, v)) {
+            rejected[id][signer] = true;
+            rejections++;
+            _remember(id, signer);
+            calls++;
+        } catch {}
     }
 
     function _remember(bytes32 id, address signer) private {
@@ -134,7 +174,7 @@ contract IssuerLifecycleInvariantTest is Test {
         vm.warp(1_797_800_000);
         address governor = makeAddr("governor");
         address guardian = makeAddr("guardian");
-        registry = new IssuerRegistry(1 days, makeAddr("admin"), governor, guardian);
+        registry = new IssuerRegistry(1 days, makeAddr("admin"), governor, guardian, 6 hours);
         handler = new IssuerLifecycleHandler(registry, governor, guardian);
         targetContract(address(handler));
     }
@@ -152,6 +192,30 @@ contract IssuerLifecycleInvariantTest is Test {
 
     function invariant_RevokedIssuersGetNoNewKeys() public view {
         assertEq(handler.keysAddedAfterRevocation(), 0);
+    }
+
+    function invariant_ActivationDelayAppliesToEveryKeyChange() public view {
+        assertEq(handler.delayViolations(), 0);
+    }
+
+    function invariant_RejectedKeysAreNeverActive() public view {
+        uint64 nowTs = uint64(block.timestamp);
+        for (uint256 i = 0; i < 3; i++) {
+            for (uint256 j = 0; j < 3; j++) {
+                bytes32 id = handler.issuerAt(i);
+                address signer = handler.signerAt(j);
+                if (!handler.rejected(id, signer)) continue;
+                IssuerRegistry.KeyRecord memory key = registry.keyOf(id, signer);
+                assertEq(key.compromisedAt, key.validFrom);
+                assertTrue(
+                    registry.keyStatusAt(id, signer, nowTs) != IssuerRegistry.KeyStatus.Active
+                );
+                assertTrue(
+                    registry.keyStatusAt(id, signer, key.validFrom)
+                        != IssuerRegistry.KeyStatus.Active
+                );
+            }
+        }
     }
 
     function invariant_KeyHistoryIsWriteOnce() public view {
@@ -180,10 +244,16 @@ contract IssuerLifecycleInvariantTest is Test {
                     uint8(registry.keyStatusAt(id, signer, key.compromisedAt)),
                     uint8(IssuerRegistry.KeyStatus.Compromised)
                 );
-                assertEq(
-                    uint8(registry.keyStatusAt(id, signer, nowTs)),
-                    uint8(IssuerRegistry.KeyStatus.Compromised)
-                );
+                if (nowTs >= key.compromisedAt) {
+                    assertEq(
+                        uint8(registry.keyStatusAt(id, signer, nowTs)),
+                        uint8(IssuerRegistry.KeyStatus.Compromised)
+                    );
+                } else {
+                    assertTrue(
+                        registry.keyStatusAt(id, signer, nowTs) != IssuerRegistry.KeyStatus.Active
+                    );
+                }
             }
         }
     }

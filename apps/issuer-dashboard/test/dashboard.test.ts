@@ -216,6 +216,8 @@ describe("dashboard helpers", () => {
     expect(STATUS_LABELS.anchored).toBe("Terjangkar");
     expect(ACTION_LABELS["document.revoked"]).toBe("Mencabut dokumen");
     expect(actorText("api_key", null)).toBe("Integrasi API key");
+    expect(actorText("system", null)).toBe("Pemantau sistem");
+    expect(ACTION_LABELS["issuer.key_added_on_chain"]).toBe("Kunci baru tercatat di blockchain");
     expect(proofFileName(DOC_ID)).toBe(`${DOC_ID}.hdproof.json`);
     expect(errorText(new ApiError(403, "forbidden"))).toMatch(/Peran Anda/);
     expect(errorText(new ApiError(500, "internal_error"))).toMatch(/kesalahan/);

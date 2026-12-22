@@ -65,6 +65,14 @@
     "digest": "0x29843e647e6a917797f2285b7b207054c994e7c164549ad37845f9fe83856900",
     "signature": "0x52078d5e8acd2679ed6bbebcd288ce6f68297fd9a39393722f36f34c8bb8d6c1720a4dc862f725693688db9ebcf4265c6a89933881e85e8aaa2bb0f270cf1e6b1b"
   },
+  "keyRejection": {
+    "issuerId": "0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686",
+    "signer": "0x657ECd53C1D6bc47281b84495324fEAC3e8d29C8",
+    "validFrom": 1797843200,
+    "approver": "0x559D45a31c0d3A2dF943f66314F09Fb43bCf3E76",
+    "digest": "0x8e913474396eb2d0b8ddb79023a6dd93c4d6b9cf4c6b9e1ba051de40f9d30224",
+    "signature": "0xc17da44eb7da5c143c8b150ba6ca505ea2d19eb35434de826df6912c32ca29e05f8601135162f042034297355a5d24ed8df1a5eb0f3f3603b3b04c96cebcc30d1c"
+  },
   "proofs": [
     {
       "spec": "hashdocket-proof/0.1.0",

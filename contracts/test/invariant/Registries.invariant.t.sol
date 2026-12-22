@@ -73,7 +73,7 @@ contract RegistriesInvariantTest is Test {
         address guardian = makeAddr("guardian");
         address relayer = makeAddr("relayer");
         (address signer, uint256 key) = makeAddrAndKey("signer");
-        issuers = new IssuerRegistry(1 days, admin, governor, guardian);
+        issuers = new IssuerRegistry(1 days, admin, governor, guardian, 0);
         anchors = new AnchorRegistry(1 days, admin, relayer, guardian);
         revocations = new RevocationRegistry(1 days, admin, guardian, issuers);
         vm.startPrank(governor);

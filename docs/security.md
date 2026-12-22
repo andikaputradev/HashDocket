@@ -28,7 +28,8 @@ Slither 0.11.6 dijalankan lokal pada 22 Desember 2026 dan menemukan 7 hasil dari
 - Metadata dokumen dibatasi daftar izin (`docType`, `issuedOn`, `lang`) karena berkas bukti dapat dibaca siapa pun yang memegang `docId`.
 - Staf masuk dengan passkey; dashboard tidak memegang API key. Sesi memakai cookie `HttpOnly`, `Secure`, `SameSite=Strict` ditambah pemeriksaan `Origin` untuk permintaan yang mengubah data. CORS layanan penerbitan hanya untuk origin di `ALLOWED_ORIGINS`.
 - Trigger append-only pada `audit_log` mencegah perubahan lewat aplikasi. Pemilik basis data masih dapat menonaktifkannya, sehingga setiap entri dirangkai dengan hash SHA-256 dan kepala rantai dijangkarkan berkala ke `AnchorRegistry`. Penulisan ulang riwayat yang sudah dijangkarkan terdeteksi sebagai `head_mismatch` oleh `GET /v0/audit/verify`; entri setelah checkpoint terakhir belum terlindungi sampai checkpoint berikutnya.
-- Worker tidak menyegel batch bila penerbit atau kuncinya tidak Active on-chain, atau bila RPC tidak dapat dihubungi. `issuer:set-signer` menolak kunci yang belum Active.
+- Worker tidak menyegel batch bila penerbit atau kuncinya tidak Active on-chain, bila kunci berhenti Active dalam `KEY_GUARD_MARGIN_MINUTES` ke depan, atau bila RPC tidak dapat dihubungi. `issuer:set-signer` menolak kunci yang belum Active.
+- Penambahan dan pensiun kunci di `IssuerRegistry` berlaku setelah jeda aktivasi (ADR-0012). Worker memantau event `KeyAdded` dan mencatat kunci tak dikenal di log audit; penerbit dapat menolaknya dengan `issuer:reject-key` sebelum kunci itu berlaku.
 - Endpoint masuk dan pendaftaran passkey dibatasi 20 permintaan per menit per alamat IP secara bawaan (`AUTH_RATE_LIMIT_MAX`). Bila layanan berada di belakang proxy, `TRUST_PROXY` wajib diatur agar alamat klien terbaca benar.
 - CodeQL (`security-extended`) menganalisis TypeScript, Java, dan workflow GitHub Actions pada setiap push, pull request, dan mingguan.
 - Verifier web hanya mengirim PDF ke layanan validasi PAdES bila pengguna mencentang pilihan itu, dan mengabaikan laporan yang `docHash`-nya berbeda dari hash lokal. Layanan validasi membatasi ukuran badan, jumlah validasi paralel, dan tidak mencatat isi PDF atau nama penanda tangan.
@@ -41,8 +42,9 @@ Status per 22 Desember 2026. Butir bertanda pihak luar tidak dapat diselesaikan 
 | Butir                                                  | Status                   | Catatan                                                                                    |
 | ------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------ |
 | Rantai hash log audit dan penjangkaran berkala         | Selesai                  | `db/migrations/004_audit_chain.sql`, `GET /v0/audit/verify`                                |
-| Penjaga kunci on-chain sebelum menyegel batch          | Selesai                  | Fail closed bila RPC tidak tersedia                                                        |
+| Penjaga kunci on-chain sebelum menyegel batch          | Selesai                  | Fail closed bila RPC tidak tersedia; margin 60 menit sebelum kunci pensiun                 |
 | Rotasi kunci penerbit yang aman                        | Selesai                  | `issuer:set-signer` dan [runbook](operations/key-management.md)                            |
+| Jeda aktivasi kunci dan penolakan kunci asing          | Selesai                  | ADR-0012; bawaan 12 jam; pemantau `KeyAdded` dan `issuer:reject-key`                       |
 | Batas laju khusus endpoint masuk                       | Selesai                  | `AUTH_RATE_LIMIT_MAX`                                                                      |
 | Analisis statis kode aplikasi                          | Selesai                  | CodeQL di CI, Slither untuk kontrak                                                        |
 | Paket audit kontrak (scope, invarian, model ancaman)   | Selesai                  | [docs/audit](audit/README.md); cakupan uji kontrak 100% cabang                             |

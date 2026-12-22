@@ -12,4 +12,4 @@ Kunci penerbit di KMS atau HSM tanpa ekspor. Kunci relayer di KMS dengan saldo t
 
 ## Konsekuensi
 
-`IssuerRegistry` menyimpan riwayat kunci (`validFrom`, `validUntil`, `compromisedAt`) sehingga dokumen lama tetap dapat dinilai pada waktu jangkarnya.
+`IssuerRegistry` menyimpan riwayat kunci (`validFrom`, `validUntil`, `compromisedAt`) sehingga dokumen lama tetap dapat dinilai pada waktu jangkarnya. Penambahan dan pensiun kunci melewati jeda aktivasi (ADR-0012).

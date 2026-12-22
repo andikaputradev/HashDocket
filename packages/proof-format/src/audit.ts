@@ -8,7 +8,7 @@ export interface AuditPayload {
   readonly v: typeof AUDIT_SPEC_VERSION;
   readonly issuerId: Hex;
   readonly seq: number;
-  readonly actorKind: "staff" | "api_key" | "cli";
+  readonly actorKind: "staff" | "api_key" | "cli" | "system";
   readonly staffId: string | null;
   readonly action: string;
   readonly docId: Hex | null;

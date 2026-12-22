@@ -12,7 +12,9 @@
     "start:worker": "node dist/worker-main.js",
     "issuer:create": "node dist/cli.js create-issuer",
     "staff:create": "node dist/cli.js create-staff",
-    "issuer:set-signer": "node dist/cli.js set-signer"
+    "issuer:set-signer": "node dist/cli.js set-signer",
+    "issuer:expect-key": "node dist/cli.js expect-key",
+    "issuer:reject-key": "node dist/cli.js reject-key"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1195.0",

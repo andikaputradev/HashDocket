@@ -15,7 +15,11 @@ Runbook ini berlaku untuk deployment publik. Di chain lokal (anvil) semua peran 
 
 Penandatangan multisig memakai dompet perangkat keras. Satu orang tidak boleh menjadi penandatangan di lebih dari dua Safe. Nama pemegang dan alamat Safe dicatat di luar repositori publik.
 
-Jeda pengalihan admin diatur lewat `HASHDOCKET_ADMIN_DELAY`; skrip deploy menolak jeda di bawah 1 hari di luar chain lokal. Nilai yang disarankan untuk mainnet adalah 2 hari.
+Jeda pengalihan admin diatur lewat `HASHDOCKET_ADMIN_DELAY`; skrip deploy menolak jeda di bawah 1 hari di luar chain lokal. Nilai yang disarankan untuk mainnet adalah 2 hari. Jeda aktivasi kunci diatur lewat `HASHDOCKET_KEY_ACTIVATION_DELAY` dalam detik (bawaan 43200, yaitu 12 jam); skrip deploy menolak nilai di bawah 3600 di luar chain lokal, dan kontrak menolak nilai di atas 30 hari.
+
+## Jeda aktivasi kunci
+
+`IssuerRegistry` menunda setiap penambahan dan pensiun kunci selama `keyActivationDelay` (bawaan deploy 12 jam, minimal 1 jam di luar chain lokal; ADR-0012). Selama kunci baru belum berlaku, penerbit dapat menolaknya dengan kunci aktifnya sendiri. Nilai jeda tercatat di `contracts/deployments/<chainId>.json` dan dapat dibaca dengan `keyActivationDelay()`.
 
 ## Penerbit baru
 
@@ -24,19 +28,34 @@ Jeda pengalihan admin diatur lewat `HASHDOCKET_ADMIN_DELAY`; skrip deploy menola
 3. Governor mengusulkan transaksi `registerIssuer(issuerId, kybHash)` lalu `addKey(issuerId, alamatKunci)` di Safe. `issuerId` adalah `keccak256` dari string DID dan dapat dihitung dengan `cast keccak "<did>"`.
 4. Setelah transaksi final, jalankan `pnpm issuer:create` dengan `--signer aws-kms` dan ID kunci KMS. API key penerbit tampil sekali; serahkan lewat kanal aman.
 5. Undang admin staf pertama dengan `pnpm staff:create`; tautan undangan berlaku sesuai `INVITE_TTL_HOURS`.
+6. Penerbitan baru berjalan setelah jeda aktivasi berlalu. Sebelum itu worker mencatat `issuer batch not sealed` dengan alasan `key_inactive`, dan dokumen tetap tertunda.
+
+Kunci pertama penerbit tidak dapat ditolak oleh penerbit karena belum ada kunci lain. Pastikan alamat kunci di transaksi Safe sama dengan alamat KMS sebelum menandatanganinya.
 
 ## Rotasi kunci penerbit terjadwal
 
 Urutan ini menjaga agar tidak ada batch yang ditandatangani kunci yang tidak aktif.
 
-1. Buat kunci KMS baru.
-2. Governor menjalankan `addKey(issuerId, alamatBaru)`. Tunggu sampai transaksi final.
-3. Jalankan `pnpm issuer:set-signer --did <did> --signer aws-kms --signer-ref <idKunciBaru> --rpc-url <rpc> --chain-id <id> --issuer-registry <alamat>`. Perintah ini menolak berpindah bila kunci baru belum Active on-chain, lalu mencatat `issuer.signer_changed` di log audit.
-4. Pastikan worker menyegel batch berikutnya dengan kunci baru (log `issuer batch sealed`).
-5. Governor menjalankan `retireKey(issuerId, alamatLama)`. Dokumen lama tetap sah karena dinilai pada waktu jangkarnya.
-6. Jadwalkan penghapusan kunci KMS lama setelah tidak ada batch tertunda yang memakainya.
+1. Buat kunci KMS baru dan baca alamatnya.
+2. Daftarkan alamat itu sebagai kunci yang diharapkan: `pnpm issuer:expect-key --did <did> --key <alamatBaru>`. Pemantau worker lalu mencatat penambahannya sebagai `issuer.key_added_on_chain`, bukan peringatan.
+3. Governor menjalankan `addKey(issuerId, alamatBaru)`. Tunggu sampai jeda aktivasi berlalu.
+4. Jalankan `pnpm issuer:set-signer --did <did> --signer aws-kms --signer-ref <idKunciBaru> --rpc-url <rpc> --chain-id <id> --issuer-registry <alamat>`. Perintah ini menolak berpindah bila kunci baru belum Active on-chain, lalu mencatat `issuer.signer_changed` di log audit.
+5. Pastikan worker menyegel batch berikutnya dengan kunci baru (log `issuer batch sealed`).
+6. Governor menjalankan `retireKey(issuerId, alamatLama)`. Kunci lama tetap berlaku sampai jeda pensiunnya berakhir; dokumen lama tetap sah karena dinilai pada waktu jangkarnya.
+7. Jadwalkan penghapusan kunci KMS lama setelah jeda pensiunnya berakhir dan tidak ada batch tertunda yang memakainya.
 
-Worker memeriksa status penerbit dan kunci on-chain sebelum menyegel setiap batch. Bila kunci sudah pensiun atau RPC tidak dapat dihubungi, batch tidak disegel dan dokumen tetap tertunda sampai masalah diperbaiki.
+Worker memeriksa status penerbit dan kunci on-chain sebelum menyegel setiap batch. Batch tidak disegel bila kunci tidak Active saat ini, tidak lagi Active dalam `KEY_GUARD_MARGIN_MINUTES` ke depan (`key_expiring`), atau RPC tidak dapat dihubungi. Dokumen tetap tertunda sampai masalah diperbaiki.
+
+## Kunci tak dikenal muncul
+
+Log audit dashboard menampilkan "Kunci tak dikenal ditambahkan ke penerbit ini" (`issuer.unexpected_key_added`), dan worker mencatat peringatan `unexpected key added for issuer`.
+
+1. Cocokkan alamatnya dengan rencana rotasi dan transaksi Safe governor. Jangan menunggu: penolakan hanya mungkin sebelum `validFrom` yang tercantum di entri audit.
+2. Bila kunci itu bukan milik penerbit, jalankan `pnpm issuer:reject-key --did <did> --key <alamat>` di lingkungan layanan penerbitan. Perintah ini menandatangani penolakan dengan kunci penerbit saat ini, mengirimnya lewat relayer, dan mencatat `issuer.key_rejected`.
+3. Bila penolakan gagal (misalnya kunci penerbit sendiri sedang tidak aktif), minta guardian menjalankan `markCompromised(issuerId, alamat, waktuSekarang)` sebelum `validFrom`.
+4. Perlakukan sebagai insiden pada governor: periksa siapa yang menyetujui transaksi `addKey`, ganti penandatangan Safe yang terlibat, dan catat sesuai NIST SP 800-61.
+
+Kunci yang sudah ditolak tidak dapat dipakai lagi. Bila penolakannya keliru, buat kunci KMS baru dan ulangi rotasi.
 
 ## Kunci penerbit bocor
 
@@ -77,6 +96,7 @@ Setiap entri log audit terhubung ke entri sebelumnya lewat hash SHA-256. Worker 
 
 ## Pemantauan yang wajib aktif
 
-- Event `KeyAdded`, `KeyCompromised`, `IssuerStatusChanged`, `RoleGranted`, `RoleRevoked`, `DefaultAdminTransferScheduled`, `Paused`, dan `Anchored` dari root yang tidak dikenal layanan penerbitan.
+- Entri audit `issuer.unexpected_key_added`, dengan notifikasi ke pemilik penerbit dan operator yang sedang piket.
+- Event `KeyAdded`, `KeyRejected`, `KeyCompromised`, `IssuerStatusChanged`, `RoleGranted`, `RoleRevoked`, `DefaultAdminTransferScheduled`, `Paused`, dan `Anchored` dari root yang tidak dikenal layanan penerbitan.
 - Saldo relayer di bawah ambang.
 - Log worker `issuer batch not sealed` dan hasil `GET /v0/audit/verify` yang tidak `ok`.

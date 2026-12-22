@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import type { Proof } from "../src/index.js";
 
 export interface Vectors {
@@ -17,6 +17,14 @@ export interface Vectors {
   issuerB: { did: string; issuerId: Hex; privateKey: Hex; address: Hex; root: Hex; signature: Hex };
   superRoot: Hex;
   revocation: { issuerId: Hex; leaf: Hex; reason: number; digest: Hex; signature: Hex };
+  keyRejection: {
+    issuerId: Hex;
+    signer: Address;
+    validFrom: number;
+    approver: Address;
+    digest: Hex;
+    signature: Hex;
+  };
   proofs: Proof[];
 }
 

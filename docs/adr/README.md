@@ -13,3 +13,4 @@
 | [ADR-0009](0009-manajemen-kunci.md)         | Manajemen kunci                                     | Diusulkan                 |
 | [ADR-0010](0010-upgradeability.md)          | Kontrak tanpa proxy                                 | Diusulkan                 |
 | [ADR-0011](0011-qr-dan-url.md)              | Isi QR dan URL verifikasi                           | Diusulkan                 |
+| [ADR-0012](0012-jeda-aktivasi-kunci.md)     | Jeda aktivasi kunci penerbit                        | Diterima 22 Desember 2026 |

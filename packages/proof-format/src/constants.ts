@@ -27,6 +27,14 @@ export const REVOCATION_TYPES = {
   ],
 } as const;
 
+export const KEY_REJECTION_TYPES = {
+  KeyRejection: [
+    { name: "issuerId", type: "bytes32" },
+    { name: "signer", type: "address" },
+    { name: "validFrom", type: "uint64" },
+  ],
+} as const;
+
 export const REVOCATION_REASONS = {
   1: "revoked_by_issuer",
   2: "superseded",

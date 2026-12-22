@@ -4,10 +4,15 @@ pragma solidity 0.8.39;
 import {
     AccessControlDefaultAdminRules
 } from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {HashDocketHashes} from "./HashDocketHashes.sol";
 
 contract IssuerRegistry is AccessControlDefaultAdminRules {
     bytes32 public constant GOVERNOR_ROLE = keccak256("GOVERNOR_ROLE");
     bytes32 public constant GUARDIAN_ROLE = keccak256("GUARDIAN_ROLE");
+    uint64 public constant MAX_KEY_ACTIVATION_DELAY = 30 days;
+
+    uint64 public immutable keyActivationDelay;
 
     enum IssuerStatus {
         None,
@@ -43,6 +48,7 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
     event KeyAdded(bytes32 indexed issuerId, address indexed signer, uint64 validFrom);
     event KeyRetired(bytes32 indexed issuerId, address indexed signer, uint64 validUntil);
     event KeyCompromised(bytes32 indexed issuerId, address indexed signer, uint64 compromisedAt);
+    event KeyRejected(bytes32 indexed issuerId, address indexed signer, address indexed approver);
 
     error ZeroIssuerId();
     error ZeroAddress();
@@ -55,11 +61,24 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
     error KeyAlreadyRetired(bytes32 issuerId, address signer);
     error KeyAlreadyCompromised(bytes32 issuerId, address signer);
     error CompromiseTimeInvalid(uint64 since);
+    error KeyActivationDelayTooLong(uint64 delay);
+    error KeyNotPending(bytes32 issuerId, address signer);
+    error ApproverNotAuthorized(bytes32 issuerId, address approver);
 
-    constructor(uint48 adminDelay, address admin, address governor, address guardian)
-        AccessControlDefaultAdminRules(adminDelay, admin)
-    {
-        if (governor == address(0) || guardian == address(0)) revert ZeroAddress();
+    constructor(
+        uint48 adminDelay,
+        address admin,
+        address governor,
+        address guardian,
+        uint64 keyActivationDelay_
+    ) AccessControlDefaultAdminRules(adminDelay, admin) {
+        if (governor == address(0) || guardian == address(0)) {
+            revert ZeroAddress();
+        }
+        if (keyActivationDelay_ > MAX_KEY_ACTIVATION_DELAY) {
+            revert KeyActivationDelayTooLong(keyActivationDelay_);
+        }
+        keyActivationDelay = keyActivationDelay_;
         _grantRole(GOVERNOR_ROLE, governor);
         _grantRole(GUARDIAN_ROLE, guardian);
     }
@@ -90,15 +109,30 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
         if (signer == address(0)) revert ZeroAddress();
         KeyRecord storage key = _keys[issuerId][signer];
         if (key.validFrom != 0) revert KeyAlreadyRegistered(issuerId, signer);
-        key.validFrom = uint64(block.timestamp);
+        key.validFrom = uint64(block.timestamp) + keyActivationDelay;
         emit KeyAdded(issuerId, signer, key.validFrom);
     }
 
     function retireKey(bytes32 issuerId, address signer) external onlyRole(GOVERNOR_ROLE) {
         KeyRecord storage key = _requireKey(issuerId, signer);
         if (key.validUntil != 0) revert KeyAlreadyRetired(issuerId, signer);
-        key.validUntil = uint64(block.timestamp);
+        key.validUntil = uint64(block.timestamp) + keyActivationDelay;
         emit KeyRetired(issuerId, signer, key.validUntil);
+    }
+
+    function rejectPendingKey(bytes32 issuerId, address signer, bytes calldata signature) external {
+        KeyRecord storage key = _requireKey(issuerId, signer);
+        if (block.timestamp >= key.validFrom) revert KeyNotPending(issuerId, signer);
+        if (key.compromisedAt != 0) revert KeyAlreadyCompromised(issuerId, signer);
+        address approver = ECDSA.recover(
+            HashDocketHashes.keyRejectionDigest(issuerId, signer, key.validFrom), signature
+        );
+        if (approver == signer || !canRevoke(issuerId, approver)) {
+            revert ApproverNotAuthorized(issuerId, approver);
+        }
+        key.compromisedAt = key.validFrom;
+        emit KeyCompromised(issuerId, signer, key.validFrom);
+        emit KeyRejected(issuerId, signer, approver);
     }
 
     function markCompromised(bytes32 issuerId, address signer, uint64 since)
@@ -133,7 +167,7 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
         return KeyStatus.Active;
     }
 
-    function canRevoke(bytes32 issuerId, address signer) external view returns (bool) {
+    function canRevoke(bytes32 issuerId, address signer) public view returns (bool) {
         IssuerStatus status = _issuers[issuerId].status;
         if (status != IssuerStatus.Active && status != IssuerStatus.Suspended) return false;
         return keyStatusAt(issuerId, signer, uint64(block.timestamp)) == KeyStatus.Active;

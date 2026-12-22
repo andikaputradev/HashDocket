@@ -1,5 +1,10 @@
 import { hashTypedData, recoverTypedDataAddress, type Address, type Hex } from "viem";
-import { EIP712_DOMAIN, ISSUER_BATCH_TYPES, REVOCATION_TYPES } from "./constants.js";
+import {
+  EIP712_DOMAIN,
+  ISSUER_BATCH_TYPES,
+  KEY_REJECTION_TYPES,
+  REVOCATION_TYPES,
+} from "./constants.js";
 
 export interface IssuerBatchMessage {
   readonly issuerId: Hex;
@@ -13,6 +18,12 @@ export interface RevocationMessage {
   readonly issuerId: Hex;
   readonly leaf: Hex;
   readonly reason: number;
+}
+
+export interface KeyRejectionMessage {
+  readonly issuerId: Hex;
+  readonly signer: Address;
+  readonly validFrom: bigint;
 }
 
 export function issuerBatchTypedData(message: IssuerBatchMessage) {
@@ -39,6 +50,19 @@ export function issuerBatchDigest(message: IssuerBatchMessage): Hex {
 
 export function revocationDigest(message: RevocationMessage): Hex {
   return hashTypedData(revocationTypedData(message));
+}
+
+export function keyRejectionTypedData(message: KeyRejectionMessage) {
+  return {
+    domain: EIP712_DOMAIN,
+    types: KEY_REJECTION_TYPES,
+    primaryType: "KeyRejection",
+    message,
+  } as const;
+}
+
+export function keyRejectionDigest(message: KeyRejectionMessage): Hex {
+  return hashTypedData(keyRejectionTypedData(message));
 }
 
 export async function recoverIssuerBatchSigner(

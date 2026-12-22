@@ -65,7 +65,7 @@ const AuditSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
-      actorKind: z.enum(["staff", "api_key", "cli"]),
+      actorKind: z.enum(["staff", "api_key", "cli", "system"]),
       staffId: z.string().nullable(),
       staffName: z.string().nullable(),
       action: z.string(),

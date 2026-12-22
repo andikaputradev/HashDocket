@@ -120,4 +120,34 @@ contract VectorsTest is BaseTest {
         assertTrue(revocations.isRevoked(issuerA, leaf));
         assertFalse(revocations.isRevoked(_b32(".issuerB.issuerId"), leaf));
     }
+
+    function test_KeyRejectionDigest() public view {
+        bytes32 digest = HashDocketHashes.keyRejectionDigest(
+            _b32(".keyRejection.issuerId"),
+            vm.parseJsonAddress(json, ".keyRejection.signer"),
+            uint64(vm.parseJsonUint(json, ".keyRejection.validFrom"))
+        );
+        assertEq(digest, _b32(".keyRejection.digest"));
+        assertEq(
+            ECDSA.recover(digest, vm.parseJsonBytes(json, ".keyRejection.signature")),
+            vm.parseJsonAddress(json, ".keyRejection.approver")
+        );
+    }
+
+    function test_EndToEndPendingKeyRejectionWithVectorSignature() public {
+        bytes32 issuerA = _b32(".keyRejection.issuerId");
+        _registerIssuer(issuerA, vm.parseJsonAddress(json, ".keyRejection.approver"));
+        address pending = vm.parseJsonAddress(json, ".keyRejection.signer");
+        vm.prank(governor);
+        issuers.addKey(issuerA, pending);
+        uint64 validFrom = issuers.keyOf(issuerA, pending).validFrom;
+        assertEq(validFrom, vm.parseJsonUint(json, ".keyRejection.validFrom"));
+        issuers.rejectPendingKey(
+            issuerA, pending, vm.parseJsonBytes(json, ".keyRejection.signature")
+        );
+        assertEq(
+            uint8(issuers.keyStatusAt(issuerA, pending, validFrom)),
+            uint8(IssuerRegistry.KeyStatus.Compromised)
+        );
+    }
 }

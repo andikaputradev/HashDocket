@@ -282,6 +282,38 @@ export class IssuanceStore {
     return res.rows.map((r) => h(r.issuer_id));
   }
 
+  async keyWatchCursor(registry: string): Promise<bigint | null> {
+    const res = await this.pool.query<{ last_block: string }>(
+      "SELECT last_block FROM key_watch_cursor WHERE registry = $1",
+      [registry],
+    );
+    const row = res.rows[0];
+    return row === undefined ? null : BigInt(row.last_block);
+  }
+
+  async setKeyWatchCursor(db: Queryable, registry: string, lastBlock: bigint): Promise<void> {
+    await db.query(
+      `INSERT INTO key_watch_cursor (registry, last_block) VALUES ($1, $2)
+       ON CONFLICT (registry) DO UPDATE SET last_block = EXCLUDED.last_block, updated_at = now()`,
+      [registry, lastBlock.toString()],
+    );
+  }
+
+  async expectKey(db: Queryable, issuerId: Hex, signer: Address): Promise<void> {
+    await db.query(
+      "INSERT INTO expected_keys (issuer_id, signer) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+      [b(issuerId), signer.toLowerCase()],
+    );
+  }
+
+  async isExpectedKey(issuerId: Hex, signer: Address): Promise<boolean> {
+    const res = await this.pool.query(
+      "SELECT 1 FROM expected_keys WHERE issuer_id = $1 AND signer = $2",
+      [b(issuerId), signer.toLowerCase()],
+    );
+    return res.rowCount === 1;
+  }
+
   async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {

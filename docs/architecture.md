@@ -88,7 +88,7 @@ Staf lembaga masuk ke dashboard dengan passkey (WebAuthn) yang diverifikasi di l
 
 ## Penjaga kunci penerbit
 
-Sebelum menyegel batch, worker membaca `IssuerRegistry` dan hanya menandatangani bila penerbit Active dan kunci penandatangannya Active pada waktu itu. Bila RPC tidak dapat dihubungi, batch tidak disegel (fail closed). Pergantian kunci memakai `issuer:set-signer`, yang menolak kunci yang belum Active on-chain. Prosedur lengkap ada di [runbook kunci dan peran](operations/key-management.md).
+Sebelum menyegel batch, worker membaca `IssuerRegistry` dan hanya menandatangani bila penerbit Active dan kunci penandatangannya Active saat ini serta `KEY_GUARD_MARGIN_MINUTES` ke depan, agar batch tidak dijangkarkan setelah kunci pensiun. Bila RPC tidak dapat dihubungi, batch tidak disegel (fail closed). Pergantian kunci memakai `issuer:set-signer`, yang menolak kunci yang belum Active on-chain. Penambahan dan pensiun kunci berlaku setelah jeda aktivasi (ADR-0012). Worker memantau event `KeyAdded`, mencatat kunci yang bukan penanda tangan saat ini dan tidak didaftarkan lewat `issuer:expect-key` sebagai `issuer.unexpected_key_added`, dan `issuer:reject-key` menolak kunci itu sebelum berlaku. Prosedur lengkap ada di [runbook kunci dan peran](operations/key-management.md).
 
 ## Belum termasuk
 

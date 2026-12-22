@@ -91,7 +91,7 @@ export class ViemChainWriter implements ChainWriter {
   private readonly publicClient: PublicClient;
   private readonly walletClient: WalletClient;
   private readonly chain: Chain;
-  private readonly account: LocalAccount;
+  readonly account: LocalAccount;
   private readonly confirmations: number;
 
   constructor(options: ViemChainWriterOptions) {

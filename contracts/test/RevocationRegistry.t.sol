@@ -85,6 +85,7 @@ contract RevocationRegistryTest is BaseTest {
     function test_RevertWhen_KeyRetired() public {
         vm.prank(governor);
         issuers.retireKey(ISSUER, signer);
+        vm.warp(block.timestamp + KEY_DELAY);
         bytes memory sig = _revocationSig(signerKey, ISSUER, LEAF, 1);
         vm.expectRevert(
             abi.encodeWithSelector(RevocationRegistry.SignerNotAuthorized.selector, ISSUER, signer)

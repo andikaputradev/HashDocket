@@ -39,10 +39,19 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "staff.passkey_registered": "Mendaftarkan passkey",
   "staff.login": "Masuk",
   "staff.logout": "Keluar",
+  "issuer.signer_changed": "Mengganti kunci penanda tangan",
+  "issuer.key_expected": "Mendaftarkan kunci yang akan ditambahkan",
+  "issuer.key_added_on_chain": "Kunci baru tercatat di blockchain",
+  "issuer.unexpected_key_added": "Kunci tak dikenal ditambahkan ke penerbit ini",
+  "issuer.key_rejected": "Menolak kunci yang belum aktif",
 };
 
-export function actorText(kind: "staff" | "api_key" | "cli", name: string | null): string {
+export function actorText(
+  kind: "staff" | "api_key" | "cli" | "system",
+  name: string | null,
+): string {
   if (kind === "staff") return name ?? "Staf";
+  if (kind === "system") return "Pemantau sistem";
   return kind === "api_key" ? "Integrasi API key" : "Operator server (CLI)";
 }
 

@@ -13,6 +13,8 @@ library HashDocketHashes {
     );
     bytes32 internal constant REVOCATION_TYPEHASH =
         keccak256("Revocation(bytes32 issuerId,bytes32 leaf,uint8 reason)");
+    bytes32 internal constant KEY_REJECTION_TYPEHASH =
+        keccak256("KeyRejection(bytes32 issuerId,address signer,uint64 validFrom)");
 
     function domainSeparator() internal pure returns (bytes32) {
         return keccak256(abi.encode(DOMAIN_TYPEHASH, DOMAIN_NAME_HASH, DOMAIN_VERSION_HASH));
@@ -59,6 +61,15 @@ library HashDocketHashes {
         returns (bytes32)
     {
         return typedDigest(keccak256(abi.encode(REVOCATION_TYPEHASH, issuerId, leaf, reason)));
+    }
+
+    function keyRejectionDigest(bytes32 issuerId, address signer, uint64 validFrom)
+        internal
+        pure
+        returns (bytes32)
+    {
+        return
+            typedDigest(keccak256(abi.encode(KEY_REJECTION_TYPEHASH, issuerId, signer, validFrom)));
     }
 
     function typedDigest(bytes32 structHash) internal pure returns (bytes32) {

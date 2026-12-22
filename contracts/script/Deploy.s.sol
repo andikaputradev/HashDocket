@@ -9,6 +9,7 @@ import {RevocationRegistry} from "../src/RevocationRegistry.sol";
 contract Deploy is Script {
     struct Roles {
         uint48 adminDelay;
+        uint64 keyActivationDelay;
         address admin;
         address governor;
         address guardian;
@@ -22,10 +23,15 @@ contract Deploy is Script {
         RevocationRegistry revocations;
     }
 
+    uint64 public constant MIN_PUBLIC_KEY_ACTIVATION_DELAY = 1 hours;
+
     error AdminDelayTooShort(uint48 adminDelay);
+    error KeyActivationDelayTooShort(uint64 keyActivationDelay);
 
     function rolesFromEnv() public view returns (Roles memory r) {
         r.adminDelay = uint48(vm.envOr("HASHDOCKET_ADMIN_DELAY", uint256(2 days)));
+        r.keyActivationDelay =
+            uint64(vm.envOr("HASHDOCKET_KEY_ACTIVATION_DELAY", uint256(12 hours)));
         r.admin = vm.envAddress("HASHDOCKET_ADMIN");
         r.governor = vm.envAddress("HASHDOCKET_GOVERNOR");
         r.guardian = vm.envAddress("HASHDOCKET_GUARDIAN");
@@ -34,10 +40,14 @@ contract Deploy is Script {
     }
 
     function deploy(Roles memory r) public returns (Deployment memory d) {
-        if (block.chainid != 31_337 && r.adminDelay < 1 days) {
-            revert AdminDelayTooShort(r.adminDelay);
+        if (block.chainid != 31_337) {
+            if (r.adminDelay < 1 days) revert AdminDelayTooShort(r.adminDelay);
+            if (r.keyActivationDelay < MIN_PUBLIC_KEY_ACTIVATION_DELAY) {
+                revert KeyActivationDelayTooShort(r.keyActivationDelay);
+            }
         }
-        d.issuers = new IssuerRegistry(r.adminDelay, r.admin, r.governor, r.guardian);
+        d.issuers =
+            new IssuerRegistry(r.adminDelay, r.admin, r.governor, r.guardian, r.keyActivationDelay);
         d.anchors = new AnchorRegistry(r.adminDelay, r.admin, r.relayer, r.pauser);
         d.revocations = new RevocationRegistry(r.adminDelay, r.admin, r.guardian, d.issuers);
     }
@@ -56,6 +66,7 @@ contract Deploy is Script {
         vm.serializeAddress(key, "issuerRegistry", address(d.issuers));
         vm.serializeAddress(key, "anchorRegistry", address(d.anchors));
         vm.serializeAddress(key, "revocationRegistry", address(d.revocations));
+        vm.serializeUint(key, "keyActivationDelay", r.keyActivationDelay);
         vm.serializeAddress(key, "admin", r.admin);
         vm.serializeAddress(key, "governor", r.governor);
         vm.serializeAddress(key, "guardian", r.guardian);

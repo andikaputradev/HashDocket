@@ -21,6 +21,8 @@ import {
   issuerBatchTypedData,
   revocationDigest,
   revocationTypedData,
+  keyRejectionDigest,
+  keyRejectionTypedData,
   type PendingDocument,
   type SignedIssuerBatch,
 } from "../src/index.js";
@@ -80,6 +82,11 @@ async function main(): Promise<void> {
   );
   const doc2Leaf = batchA.documents[1]?.leaf as Hex;
   const revocation = { issuerId: batchA.issuerId, leaf: doc2Leaf, reason: 1 };
+  const keyRejection = {
+    issuerId: batchA.issuerId,
+    signer: accountB.address,
+    validFrom: 1_797_843_200n,
+  };
   const auditEntries = [
     {
       v: 0 as const,
@@ -167,6 +174,14 @@ async function main(): Promise<void> {
       ...revocation,
       digest: revocationDigest(revocation),
       signature: await accountA.signTypedData(revocationTypedData(revocation)),
+    },
+    keyRejection: {
+      issuerId: keyRejection.issuerId,
+      signer: keyRejection.signer,
+      validFrom: Number(keyRejection.validFrom),
+      approver: accountA.address,
+      digest: keyRejectionDigest(keyRejection),
+      signature: await accountA.signTypedData(keyRejectionTypedData(keyRejection)),
     },
     proofs,
     audit,

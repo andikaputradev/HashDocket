@@ -48,6 +48,22 @@ describe("chainKeyGuard", () => {
     }
   });
 
+  it("refuses a key that stops being active within the safety margin", async () => {
+    const asked: bigint[] = [];
+    const expiring: ChainReader = {
+      ...reader(IssuerStatus.Active, KeyStatus.Active),
+      getKeyStatus: (_r, _i, _s, at) => {
+        asked.push(at);
+        return Promise.resolve(at >= 1_766_701_000n ? KeyStatus.Retired : KeyStatus.Active);
+      },
+    };
+    expect(await chainKeyGuard(expiring, registry, now, 3600n)(issuerId, signer)).toBe(
+      "key_expiring",
+    );
+    expect(asked.sort()).toEqual([1_766_700_000n, 1_766_703_600n]);
+    expect(await chainKeyGuard(expiring, registry, now, 600n)(issuerId, signer)).toBe("ok");
+  });
+
   it("fails closed when the chain cannot be read", async () => {
     expect(
       await chainKeyGuard(

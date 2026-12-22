@@ -52,6 +52,7 @@ const Schema = z.object({
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(72),
   AUDIT_CHECKPOINT_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+  KEY_GUARD_MARGIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")

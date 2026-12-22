@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
 import {BaseTest} from "./Base.t.sol";
+import {HashDocketHashes} from "../src/HashDocketHashes.sol";
 import {IssuerRegistry} from "../src/IssuerRegistry.sol";
 
 contract IssuerRegistryTest is BaseTest {
@@ -13,7 +14,8 @@ contract IssuerRegistryTest is BaseTest {
         _registerIssuer(ISSUER, signer);
         IssuerRegistry.Issuer memory issuer = issuers.issuerOf(ISSUER);
         assertEq(uint8(issuer.status), uint8(IssuerRegistry.IssuerStatus.Active));
-        assertEq(issuer.registeredAt, block.timestamp);
+        assertEq(issuer.registeredAt, block.timestamp - KEY_DELAY);
+        assertEq(issuers.keyOf(ISSUER, signer).validFrom, block.timestamp);
         assertTrue(issuers.canRevoke(ISSUER, signer));
     }
 
@@ -59,7 +61,10 @@ contract IssuerRegistryTest is BaseTest {
         vm.warp(block.timestamp + 30 days);
         vm.prank(governor);
         issuers.retireKey(ISSUER, signer);
-        uint64 retired = uint64(block.timestamp);
+        uint64 retired = uint64(block.timestamp) + KEY_DELAY;
+        assertEq(issuers.keyOf(ISSUER, signer).validUntil, retired);
+        assertTrue(issuers.canRevoke(ISSUER, signer));
+        vm.warp(retired);
 
         assertEq(
             uint8(issuers.keyStatusAt(ISSUER, signer, added)),
@@ -152,9 +157,9 @@ contract IssuerRegistryTest is BaseTest {
             vm.prank(governor);
             issuers.retireKey(ISSUER, signer);
         }
-        uint64 at = added + uint64(bound(probe, 0, uint256(activeFor) * 2));
+        uint64 at = added + uint64(bound(probe, 0, uint256(activeFor) * 2 + KEY_DELAY));
         IssuerRegistry.KeyStatus status = issuers.keyStatusAt(ISSUER, signer, at);
-        if (retire && at >= added + activeFor) {
+        if (retire && at >= added + activeFor + KEY_DELAY) {
             assertEq(uint8(status), uint8(IssuerRegistry.KeyStatus.Retired));
         } else {
             assertEq(uint8(status), uint8(IssuerRegistry.KeyStatus.Active));
@@ -204,5 +209,141 @@ contract IssuerRegistryTest is BaseTest {
         );
         issuers.markCompromised(ISSUER, signer, uint64(block.timestamp));
         vm.stopPrank();
+    }
+
+    function _rejection(uint256 approverKey, address pending) internal view returns (bytes memory) {
+        uint64 validFrom = issuers.keyOf(ISSUER, pending).validFrom;
+        return _sign(approverKey, HashDocketHashes.keyRejectionDigest(ISSUER, pending, validFrom));
+    }
+
+    function test_NewKeyStaysPendingUntilTheActivationDelay() public {
+        vm.startPrank(governor);
+        issuers.registerIssuer(ISSUER, keccak256("kyb"));
+        issuers.addKey(ISSUER, signer);
+        vm.stopPrank();
+        uint64 validFrom = uint64(block.timestamp) + KEY_DELAY;
+        assertEq(issuers.keyOf(ISSUER, signer).validFrom, validFrom);
+        assertEq(
+            uint8(issuers.keyStatusAt(ISSUER, signer, uint64(block.timestamp))),
+            uint8(IssuerRegistry.KeyStatus.Unknown)
+        );
+        assertFalse(issuers.canRevoke(ISSUER, signer));
+        vm.warp(validFrom - 1);
+        assertFalse(issuers.canRevoke(ISSUER, signer));
+        vm.warp(validFrom);
+        assertTrue(issuers.canRevoke(ISSUER, signer));
+    }
+
+    function test_IssuerRejectsAPendingKeyWithItsActiveKey() public {
+        (address real, uint256 realKey) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        address rogue = makeAddr("rogue");
+        vm.prank(governor);
+        issuers.addKey(ISSUER, rogue);
+        uint64 validFrom = issuers.keyOf(ISSUER, rogue).validFrom;
+        bytes memory sig = _rejection(realKey, rogue);
+
+        vm.expectEmit(true, true, true, true, address(issuers));
+        emit IssuerRegistry.KeyRejected(ISSUER, rogue, real);
+        vm.prank(stranger);
+        issuers.rejectPendingKey(ISSUER, rogue, sig);
+
+        assertEq(issuers.keyOf(ISSUER, rogue).compromisedAt, validFrom);
+        vm.warp(validFrom + 365 days);
+        assertEq(
+            uint8(issuers.keyStatusAt(ISSUER, rogue, validFrom)),
+            uint8(IssuerRegistry.KeyStatus.Compromised)
+        );
+        assertFalse(issuers.canRevoke(ISSUER, rogue));
+        assertTrue(issuers.canRevoke(ISSUER, real));
+    }
+
+    function test_RetiringTheRealKeyDoesNotDisableItsVeto() public {
+        (address real, uint256 realKey) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        address rogue = makeAddr("rogue");
+        vm.startPrank(governor);
+        issuers.retireKey(ISSUER, real);
+        issuers.addKey(ISSUER, rogue);
+        vm.stopPrank();
+        vm.warp(block.timestamp + KEY_DELAY - 1);
+        issuers.rejectPendingKey(ISSUER, rogue, _rejection(realKey, rogue));
+        assertEq(
+            uint8(issuers.keyStatusAt(ISSUER, rogue, uint64(block.timestamp) + 1)),
+            uint8(IssuerRegistry.KeyStatus.Compromised)
+        );
+    }
+
+    function test_RevertWhen_RejectionComesAfterActivation() public {
+        (address real, uint256 realKey) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        address late = makeAddr("late");
+        vm.prank(governor);
+        issuers.addKey(ISSUER, late);
+        bytes memory sig = _rejection(realKey, late);
+        vm.warp(block.timestamp + KEY_DELAY);
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.KeyNotPending.selector, ISSUER, late));
+        issuers.rejectPendingKey(ISSUER, late, sig);
+    }
+
+    function test_RevertWhen_RejectionIsNotSignedByAnotherActiveKey() public {
+        (address real,) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        (address pending, uint256 pendingKey) = makeAddrAndKey("pending");
+        (address other, uint256 otherKey) = makeAddrAndKey("other-pending");
+        (address outsider, uint256 outsiderKey) = makeAddrAndKey("outsider");
+        vm.startPrank(governor);
+        issuers.addKey(ISSUER, pending);
+        issuers.addKey(ISSUER, other);
+        vm.stopPrank();
+        bytes memory bySelf = _rejection(pendingKey, pending);
+        bytes memory byOtherPending = _rejection(otherKey, pending);
+        bytes memory byOutsider = _rejection(outsiderKey, pending);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.ApproverNotAuthorized.selector, ISSUER, pending)
+        );
+        issuers.rejectPendingKey(ISSUER, pending, bySelf);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.ApproverNotAuthorized.selector, ISSUER, other)
+        );
+        issuers.rejectPendingKey(ISSUER, pending, byOtherPending);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.ApproverNotAuthorized.selector, ISSUER, outsider)
+        );
+        issuers.rejectPendingKey(ISSUER, pending, byOutsider);
+    }
+
+    function test_RevertWhen_RejectingAnUnknownOrAlreadyRejectedKey() public {
+        (address real, uint256 realKey) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        address stray = makeAddr("stray");
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyNotRegistered.selector, ISSUER, stray)
+        );
+        issuers.rejectPendingKey(ISSUER, stray, "");
+
+        vm.prank(governor);
+        issuers.addKey(ISSUER, stray);
+        bytes memory sig = _rejection(realKey, stray);
+        issuers.rejectPendingKey(ISSUER, stray, sig);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyAlreadyCompromised.selector, ISSUER, stray)
+        );
+        issuers.rejectPendingKey(ISSUER, stray, sig);
+    }
+
+    function test_RejectionSignatureIsBoundToTheKeyAddition() public {
+        (address real, uint256 realKey) = makeAddrAndKey("real-issuer-key");
+        _registerIssuer(ISSUER, real);
+        address pending = makeAddr("pending");
+        vm.prank(governor);
+        issuers.addKey(ISSUER, pending);
+        uint64 validFrom = issuers.keyOf(ISSUER, pending).validFrom;
+        bytes memory wrongTime =
+            _sign(realKey, HashDocketHashes.keyRejectionDigest(ISSUER, pending, validFrom + 1));
+        vm.expectRevert();
+        issuers.rejectPendingKey(ISSUER, pending, wrongTime);
+        assertEq(issuers.keyOf(ISSUER, pending).compromisedAt, 0);
     }
 }

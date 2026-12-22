@@ -33,7 +33,8 @@ export interface StoredCredential {
 export type AuditActor =
   | { readonly kind: "staff"; readonly staffId: string }
   | { readonly kind: "api_key" }
-  | { readonly kind: "cli" };
+  | { readonly kind: "cli" }
+  | { readonly kind: "system" };
 
 export interface AuditEntry {
   readonly issuerId: Hex;

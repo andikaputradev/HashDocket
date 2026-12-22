@@ -8,6 +8,7 @@ import {RevocationRegistry} from "../src/RevocationRegistry.sol";
 
 abstract contract BaseTest is Test {
     uint48 internal constant ADMIN_DELAY = 2 days;
+    uint64 internal constant KEY_DELAY = 6 hours;
 
     address internal admin = makeAddr("admin");
     address internal governor = makeAddr("governor");
@@ -22,7 +23,7 @@ abstract contract BaseTest is Test {
 
     function setUp() public virtual {
         vm.warp(1_797_800_000);
-        issuers = new IssuerRegistry(ADMIN_DELAY, admin, governor, guardian);
+        issuers = new IssuerRegistry(ADMIN_DELAY, admin, governor, guardian, KEY_DELAY);
         anchors = new AnchorRegistry(ADMIN_DELAY, admin, relayer, pauser);
         revocations = new RevocationRegistry(ADMIN_DELAY, admin, guardian, issuers);
     }
@@ -32,6 +33,7 @@ abstract contract BaseTest is Test {
         issuers.registerIssuer(issuerId, keccak256("kyb"));
         issuers.addKey(issuerId, signer);
         vm.stopPrank();
+        vm.warp(block.timestamp + KEY_DELAY);
     }
 
     function _sign(uint256 privateKey, bytes32 digest) internal pure returns (bytes memory) {

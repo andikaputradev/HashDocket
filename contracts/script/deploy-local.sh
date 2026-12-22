@@ -21,6 +21,7 @@ export HASHDOCKET_GOVERNOR="${accounts[1]}"
 export HASHDOCKET_GUARDIAN="${accounts[2]}"
 export HASHDOCKET_RELAYER="${accounts[3]}"
 export HASHDOCKET_ADMIN_DELAY="${HASHDOCKET_ADMIN_DELAY:-0}"
+export HASHDOCKET_KEY_ACTIVATION_DELAY="${HASHDOCKET_KEY_ACTIVATION_DELAY:-0}"
 
 forge script script/Deploy.s.sol:Deploy \
   --rpc-url "$RPC_URL" \

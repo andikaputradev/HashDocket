@@ -1,9 +1,10 @@
 import pg from "pg";
-import type { Address } from "viem";
+import type { Address, LocalAccount } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { accountFromSigner } from "./accounts.js";
 import { ViemChainWriter } from "./chain.js";
 import type { IssuerConfig } from "./config.js";
+import { ViemKeyRegistry } from "./key-registry.js";
 import { SignerFactory } from "./signer-factory.js";
 import { StaffStore } from "./staff-store.js";
 import { IssuanceStore } from "./store.js";
@@ -27,15 +28,7 @@ export async function createRuntime(config: IssuerConfig): Promise<Runtime> {
     env: process.env,
     ...(config.AWS_REGION === undefined ? {} : { awsRegion: config.AWS_REGION }),
   });
-  let account;
-  if (config.RELAYER_SIGNER === "aws-kms") {
-    if (config.RELAYER_KMS_KEY_ID === undefined) throw new Error("RELAYER_KMS_KEY_ID missing");
-    account = await accountFromSigner(signers.get("aws-kms", config.RELAYER_KMS_KEY_ID));
-  } else {
-    if (config.RELAYER_DEV_PRIVATE_KEY === undefined)
-      throw new Error("RELAYER_DEV_PRIVATE_KEY missing");
-    account = privateKeyToAccount(config.RELAYER_DEV_PRIVATE_KEY as `0x${string}`);
-  }
+  const account = await relayerAccountOf(config, signers);
   const chain = new ViemChainWriter({
     rpcUrl: config.CHAIN_RPC_URL,
     chainId: config.CHAIN_ID,
@@ -45,6 +38,29 @@ export async function createRuntime(config: IssuerConfig): Promise<Runtime> {
     confirmations: config.CONFIRMATIONS,
   });
   return { pool, store, staff: new StaffStore(pool), signers, chain };
+}
+
+export async function relayerAccountOf(
+  config: IssuerConfig,
+  signers: SignerFactory,
+): Promise<LocalAccount> {
+  if (config.RELAYER_SIGNER === "aws-kms") {
+    if (config.RELAYER_KMS_KEY_ID === undefined) throw new Error("RELAYER_KMS_KEY_ID missing");
+    return accountFromSigner(signers.get("aws-kms", config.RELAYER_KMS_KEY_ID));
+  }
+  if (config.RELAYER_DEV_PRIVATE_KEY === undefined)
+    throw new Error("RELAYER_DEV_PRIVATE_KEY missing");
+  return privateKeyToAccount(config.RELAYER_DEV_PRIVATE_KEY as `0x${string}`);
+}
+
+export function keyRegistryOf(config: IssuerConfig, account?: LocalAccount): ViemKeyRegistry {
+  return new ViemKeyRegistry({
+    rpcUrl: config.CHAIN_RPC_URL,
+    chainId: config.CHAIN_ID,
+    issuerRegistry: config.ISSUER_REGISTRY as Address,
+    confirmations: config.CONFIRMATIONS,
+    ...(account === undefined ? {} : { account }),
+  });
 }
 
 export function registriesOf(config: IssuerConfig) {
