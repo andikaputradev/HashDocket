@@ -55,6 +55,26 @@ label {
   font-weight: 600;
   margin-top: 0.75rem;
 }
+.option {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-top: 0.75rem;
+}
+.option[hidden] {
+  display: none;
+}
+.option label {
+  margin-top: 0;
+  font-weight: 400;
+}
+input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--focus);
+}
 input[type="file"] {
   min-height: 44px;
   border: 1px solid var(--border);

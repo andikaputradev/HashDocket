@@ -11,3 +11,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: maven
+    directory: /services/pades-validator
+    schedule:
+      interval: weekly
+    groups:
+      dss:
+        patterns:
+          - "eu.europa.ec.joinup.sd-dss:*"

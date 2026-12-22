@@ -12,6 +12,7 @@ packages/proof-format/  Pustaka TypeScript: hashing, Merkle, EIP-712, skema dan 
 apps/api/               API Fastify untuk menyajikan berkas bukti dari PostgreSQL
 apps/issuer/            Layanan penerbitan: API penerbit, worker batching dan anchoring, relayer, KMS
 db/migrations/          Migrasi PostgreSQL bersama (dijalankan oleh apps/api)
+services/pades-validator/ Layanan Java (DSS) untuk validasi tanda tangan PAdES
 apps/verifier-web/      Halaman verifikasi statis (Vite)
 spec/                   Spesifikasi format bukti v0 dan vektor uji
 docs/                   Arsitektur, ADR, dan catatan keamanan
@@ -22,6 +23,7 @@ docs/                   Arsitektur, ADR, dan catatan keamanan
 - Node.js 22.12 atau lebih baru, dan pnpm 10 (versi dipin di `packageManager`)
 - Foundry 1.7.1 dengan Solidity 0.8.39
 - PostgreSQL 16 untuk API dan test integrasi
+- Java 21 dan Maven 3.9 untuk layanan validasi PAdES
 - Python 3 dengan Slither bila ingin menjalankan analisis statis lokal
 
 ## Menjalankan
@@ -90,6 +92,8 @@ Test ujung ke ujung (anvil, kontrak, PostgreSQL, API, worker, verifikasi, pencab
 ```bash
 ANVIL_RPC_URL=http://127.0.0.1:8545 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/hashdocket_test pnpm --filter @hashdocket/issuer test
 ```
+
+Layanan validasi PAdES: lihat [services/pades-validator](services/pades-validator/README.md). Bila `VITE_PADES_VALIDATOR_URL` diisi, verifier web menampilkan pilihan untuk memeriksa tanda tangan elektronik; PDF hanya dikirim ke layanan itu bila pengguna mencentang pilihan tersebut.
 
 Verifier web untuk pengembangan:
 

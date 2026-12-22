@@ -13,13 +13,21 @@
       <h1>Verifikasi dokumen</h1>
       <p class="lead">
         Periksa apakah dokumen diterbitkan oleh penerbit terdaftar dan tidak berubah sejak
-        diterbitkan. Berkas diperiksa di perangkat Anda dan tidak diunggah ke server.
+        diterbitkan. Berkas diperiksa di perangkat Anda dan tidak diunggah ke server, kecuali Anda
+        memilih pemeriksaan tanda tangan elektronik.
       </p>
       <form id="verify-form" novalidate>
         <label for="pdf">Berkas PDF dokumen</label>
         <input id="pdf" name="pdf" type="file" accept="application/pdf" required />
         <label for="proof">Berkas bukti (.hdproof.json), opsional</label>
         <input id="proof" name="proof" type="file" accept="application/json,.json" />
+        <div id="signature-option" class="option" hidden>
+          <input id="check-signature" name="check-signature" type="checkbox" />
+          <label for="check-signature">
+            Periksa juga tanda tangan elektronik (PAdES). PDF dikirim ke layanan validasi untuk
+            diperiksa dan tidak disimpan.
+          </label>
+        </div>
         <p id="doc-id-hint" class="hint" hidden></p>
         <button id="submit" type="submit">Verifikasi</button>
       </form>

@@ -33,6 +33,10 @@ const title = byId("result-title", HTMLHeadingElement);
 const detail = byId("result-detail", HTMLParagraphElement);
 const facts = byId("result-facts", HTMLDListElement);
 const warnings = byId("result-warnings", HTMLUListElement);
+const signatureOption = byId("signature-option", HTMLDivElement);
+const checkSignature = byId("check-signature", HTMLInputElement);
+
+signatureOption.hidden = config.padesValidatorUrl === null;
 
 const pathDocId = docIdFromPath(window.location.pathname);
 if (pathDocId !== null) {
@@ -109,6 +113,7 @@ form.addEventListener("submit", (event) => {
         source,
         apiBaseUrl: config.apiBaseUrl,
         reader,
+        signatureValidatorUrl: checkSignature.checked ? config.padesValidatorUrl : null,
       });
       if (outcome.kind === "not_found") show(NOT_FOUND_MESSAGE);
       else if (outcome.kind === "error") show(RESULT_MESSAGES.CHAIN_UNAVAILABLE);

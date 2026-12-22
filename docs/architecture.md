@@ -4,14 +4,15 @@ HashDocket memisahkan tiga lapis kepercayaan yang diperiksa terpisah oleh verifi
 
 ## Komponen
 
-| Komponen               | Lokasi                  | Peran                                                                                  |
-| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------- |
-| Kontrak registry       | `contracts/src`         | Menyimpan super root, kunci penerbit beserta riwayatnya, dan pencabutan                |
-| Pustaka format bukti   | `packages/proof-format` | Hashing, Merkle, EIP-712, skema bukti, perakitan batch, dan algoritma verifikasi       |
-| API bukti              | `apps/api`              | Menyajikan berkas bukti berdasarkan `docId` atau `docHash` dari PostgreSQL             |
-| Layanan penerbitan     | `apps/issuer`           | API penerbit, worker batching dan anchoring, relayer, dan penanda tangan KMS           |
-| Verifier web           | `apps/verifier-web`     | Halaman statis yang menghitung SHA-256 di peramban dan membaca rantai lewat kuorum RPC |
-| Spesifikasi dan vektor | `spec`                  | Spesifikasi normatif dan vektor uji yang dipakai test TypeScript dan Solidity          |
+| Komponen               | Lokasi                     | Peran                                                                                  |
+| ---------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
+| Kontrak registry       | `contracts/src`            | Menyimpan super root, kunci penerbit beserta riwayatnya, dan pencabutan                |
+| Pustaka format bukti   | `packages/proof-format`    | Hashing, Merkle, EIP-712, skema bukti, perakitan batch, dan algoritma verifikasi       |
+| API bukti              | `apps/api`                 | Menyajikan berkas bukti berdasarkan `docId` atau `docHash` dari PostgreSQL             |
+| Layanan penerbitan     | `apps/issuer`              | API penerbit, worker batching dan anchoring, relayer, dan penanda tangan KMS           |
+| Validasi PAdES         | `services/pades-validator` | Memeriksa tanda tangan elektronik PDF dengan DSS terhadap jangkar kepercayaan PSrE     |
+| Verifier web           | `apps/verifier-web`        | Halaman statis yang menghitung SHA-256 di peramban dan membaca rantai lewat kuorum RPC |
+| Spesifikasi dan vektor | `spec`                     | Spesifikasi normatif dan vektor uji yang dipakai test TypeScript dan Solidity          |
 
 ## Alur penerbitan
 
@@ -64,6 +65,6 @@ Penanda tangan (`apps/issuer/src/signers.ts`) memakai antarmuka `DigestSigner`. 
 
 ## Belum termasuk
 
-- Validasi PAdES. Verifier web saat ini menghasilkan `ANCHOR_VALID`, artinya integritas dan penerbit terverifikasi tetapi tanda tangan elektronik belum diperiksa. Rencananya, validasi PAdES dijalankan oleh layanan Java berbasis pustaka DSS.
+- Daftar jangkar kepercayaan PSrE untuk produksi. Layanan validasi PAdES sudah tersedia, tetapi sertifikat root resmi harus dipasang operator setelah sidik jarinya diverifikasi.
 - Deploy ke testnet publik. Skrip sudah tersedia, tetapi membutuhkan dana gas dan keputusan jaringan (ADR-003).
 - Dashboard penerbit.

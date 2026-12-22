@@ -3,8 +3,17 @@ import {
   docIdFromBase64Url,
   verifyDocument,
   type ChainReader,
+  type SignatureCheck,
   type VerificationResult,
 } from "@hashdocket/proof-format";
+
+export const SIGNATURE_INDETERMINATE = "signature validation was indeterminate";
+export const SIGNATURE_SERVICE_UNAVAILABLE = "signature validation service was unavailable";
+
+export interface SignatureVerdict {
+  readonly check: SignatureCheck;
+  readonly warning?: string;
+}
 
 export type ProofSource =
   | { readonly kind: "file"; readonly json: unknown }
@@ -47,12 +56,52 @@ export async function fetchProof(
   return (await res.json()) as unknown;
 }
 
+export async function checkSignature(
+  validatorUrl: string,
+  pdf: ArrayBuffer,
+  fileHash: Hex,
+  fetcher: typeof fetch = fetch,
+): Promise<SignatureVerdict> {
+  let body: unknown;
+  try {
+    const res = await fetcher(`${validatorUrl}/v0/validate`, {
+      method: "POST",
+      headers: { "content-type": "application/pdf", accept: "application/json" },
+      body: pdf,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    if (res.status === 422) return { check: "invalid" };
+    if (!res.ok) return { check: "unchecked", warning: SIGNATURE_SERVICE_UNAVAILABLE };
+    body = await res.json();
+  } catch {
+    return { check: "unchecked", warning: SIGNATURE_SERVICE_UNAVAILABLE };
+  }
+  const report = body as { docHash?: unknown; signatureCheck?: unknown };
+  if (typeof report.docHash !== "string" || report.docHash.toLowerCase() !== fileHash) {
+    return { check: "unchecked", warning: SIGNATURE_SERVICE_UNAVAILABLE };
+  }
+  switch (report.signatureCheck) {
+    case "valid":
+      return { check: "valid" };
+    case "invalid":
+      return { check: "invalid" };
+    case "absent":
+      return { check: "absent" };
+    case "indeterminate":
+      return { check: "unchecked", warning: SIGNATURE_INDETERMINATE };
+    default:
+      return { check: "unchecked", warning: SIGNATURE_SERVICE_UNAVAILABLE };
+  }
+}
+
 export async function runVerification(params: {
   readonly pdf: ArrayBuffer;
   readonly source: ProofSource;
   readonly apiBaseUrl: string;
   readonly reader: ChainReader;
   readonly fetcher?: typeof fetch;
+  readonly signatureValidatorUrl?: string | null;
 }): Promise<Outcome> {
   const fileHash = await sha256Hex(params.pdf);
   let proof: unknown;
@@ -67,9 +116,14 @@ export async function runVerification(params: {
     return { kind: "error", message: error instanceof Error ? error.message : String(error) };
   }
   if (proof === null) return { kind: "not_found" };
+  const verdict: SignatureVerdict =
+    params.signatureValidatorUrl === undefined || params.signatureValidatorUrl === null
+      ? { check: "unchecked" }
+      : await checkSignature(params.signatureValidatorUrl, params.pdf, fileHash, params.fetcher);
   const result = await verifyDocument(
-    { proof, fileHash, signatureCheck: "unchecked" },
+    { proof, fileHash, signatureCheck: verdict.check },
     params.reader,
   );
-  return { kind: "result", result };
+  if (verdict.warning === undefined) return { kind: "result", result };
+  return { kind: "result", result: { ...result, warnings: [...result.warnings, verdict.warning] } };
 }

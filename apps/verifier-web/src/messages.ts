@@ -109,6 +109,14 @@ const WARNINGS: ReadonlyArray<readonly [RegExp, string]> = [
     /^revocation registry on .+ could not be read$/,
     "Sebagian registry pencabutan tidak dapat dibaca.",
   ],
+  [
+    /^signature validation was indeterminate$/,
+    "Tanda tangan elektronik belum dapat dipastikan, misalnya karena status sertifikat penanda tangan tidak dapat diperiksa.",
+  ],
+  [
+    /^signature validation service was unavailable$/,
+    "Layanan pemeriksaan tanda tangan elektronik tidak dapat dihubungi, sehingga tanda tangan belum diperiksa.",
+  ],
 ];
 
 export function warningText(warning: string): string {
