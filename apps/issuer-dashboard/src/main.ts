@@ -9,6 +9,7 @@ import {
   type DocStatus,
   type DocType,
   type DocumentSummary,
+  type KeyAlert,
   type Me,
   type RevokeReason,
   type StaffMember,
@@ -24,6 +25,8 @@ import {
   actorText,
   errorText,
   formatDateTime,
+  keyAlertText,
+  shortAddress,
   isIssuedOn,
   isPdf,
   proofFileName,
@@ -80,6 +83,9 @@ const copyInvite = byId("copy-invite", HTMLButtonElement);
 const staffBody = byId("staff-body", HTMLTableSectionElement);
 const auditBody = byId("audit-body", HTMLTableSectionElement);
 const auditMore = byId("audit-more", HTMLButtonElement);
+const keyAlertsSection = byId("key-alerts", HTMLElement);
+const keyAlertsList = byId("key-alerts-list", HTMLUListElement);
+const keyAlertsHelp = byId("key-alerts-help", HTMLParagraphElement);
 const revokeDialog = byId("revoke-dialog", HTMLDialogElement);
 const revokeForm = byId("revoke-form", HTMLFormElement);
 const revokeDocId = byId("revoke-doc-id", HTMLElement);
@@ -88,6 +94,7 @@ const revokeCancel = byId("revoke-cancel", HTMLButtonElement);
 const revokeConfirm = byId("revoke-confirm", HTMLButtonElement);
 
 let me: Me | null = null;
+let keyAlertTimer: ReturnType<typeof setInterval> | null = null;
 let nextCursor: string | null = null;
 let auditCursor: string | null = null;
 let revokeTarget: string | null = null;
@@ -123,6 +130,10 @@ function showSignedOut(): void {
   nextCursor = null;
   auditCursor = null;
   for (const body of [docsBody, staffBody, auditBody]) body.replaceChildren();
+  keyAlertsList.replaceChildren();
+  keyAlertsSection.hidden = true;
+  if (keyAlertTimer !== null) clearInterval(keyAlertTimer);
+  keyAlertTimer = null;
   finalDocId.replaceChildren();
   reservation.hidden = true;
   inviteResult.hidden = true;
@@ -317,6 +328,71 @@ async function loadAudit(reset: boolean): Promise<void> {
   auditMore.hidden = auditCursor === null;
 }
 
+function renderKeyAlert(alert: KeyAlert, now: number): HTMLLIElement {
+  const item = document.createElement("li");
+  const text = document.createElement("p");
+  text.textContent = keyAlertText(alert, now);
+  item.append(text);
+  if (role() !== "admin") return item;
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const short = shortAddress(alert.signer);
+  if (alert.state === "pending" || alert.state === "blocked") {
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.className = alert.state === "pending" ? "danger" : "secondary";
+    reject.textContent = alert.state === "pending" ? `Tolak kunci ${short}` : "Tutup peringatan";
+    reject.addEventListener("click", () => {
+      if (
+        alert.state === "pending" &&
+        !window.confirm(
+          `Tolak kunci ${alert.signer}? Kunci ini tidak akan pernah dapat dipakai untuk lembaga Anda, dan penolakan tidak dapat dibatalkan.`,
+        )
+      ) {
+        return;
+      }
+      void busy(reject, "Memproses...", async () => {
+        await client.rejectKey(alert.signer);
+        say(`Kunci ${short} sudah ditolak di blockchain.`);
+        await loadKeyAlerts();
+        await loadAudit(true);
+      });
+    });
+    actions.append(reject);
+  }
+  if (alert.state !== "blocked") {
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "secondary";
+    dismiss.textContent = "Ini kunci kami";
+    dismiss.addEventListener("click", () => {
+      if (
+        !window.confirm(
+          `Pastikan ${alert.signer} benar kunci baru lembaga Anda, misalnya dari rencana rotasi kunci. Bila Anda tidak yakin, pilih Batal dan tanyakan ke operator.`,
+        )
+      ) {
+        return;
+      }
+      void busy(dismiss, "Memproses...", async () => {
+        await client.dismissKeyAlert(alert.signer);
+        say(`Kunci ${short} ditandai sebagai milik lembaga.`);
+        await loadKeyAlerts();
+        await loadAudit(true);
+      });
+    });
+    actions.append(dismiss);
+  }
+  item.append(actions);
+  return item;
+}
+
+async function loadKeyAlerts(): Promise<void> {
+  const { now, alerts } = await client.keyAlerts();
+  keyAlertsList.replaceChildren(...alerts.map((a) => renderKeyAlert(a, now)));
+  keyAlertsSection.hidden = alerts.length === 0;
+  keyAlertsHelp.hidden = alerts.length === 0 || role() === "admin";
+}
+
 async function enterApp(current: Me): Promise<void> {
   me = current;
   sessionName.textContent = `${current.staff.displayName} (${ROLE_LABELS[current.staff.role]}), ${current.issuer.displayName}`;
@@ -328,7 +404,11 @@ async function enterApp(current: Me): Promise<void> {
   issueSection.hidden = r === "viewer";
   staffSection.hidden = r !== "admin";
   auditSection.hidden = r !== "admin";
-  const loads: Promise<void>[] = [loadDocuments(true)];
+  const loads: Promise<void>[] = [loadDocuments(true), loadKeyAlerts()];
+  if (keyAlertTimer !== null) clearInterval(keyAlertTimer);
+  keyAlertTimer = setInterval(() => {
+    loadKeyAlerts().catch(fail);
+  }, 60_000);
   if (r !== "viewer") loads.push(loadReserved());
   if (r === "admin") loads.push(loadStaff(), loadAudit(true));
   await Promise.all(loads);

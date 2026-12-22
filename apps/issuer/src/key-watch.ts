@@ -62,6 +62,15 @@ export class KeyWatcher {
     }
     await store.withTransaction(async (db) => {
       for (const { issuer, event, expected } of relevant) {
+        if (!expected) {
+          await store.openKeyAlert(db, {
+            issuerId: issuer.issuerId,
+            signer: event.signer,
+            validFrom: event.validFrom,
+            txHash: event.txHash,
+            blockNumber: event.blockNumber,
+          });
+        }
         await staff.audit(db, {
           issuerId: issuer.issuerId,
           actor: { kind: "system" },
@@ -118,7 +127,19 @@ export async function rejectPendingKey(
   }
   const key = await deps.registry.keyOf(issuer.issuerId, pending);
   if (key.validFrom === 0n) return { kind: "unknown_key" };
-  if (key.compromisedAt !== 0n) return { kind: "already_rejected" };
+  if (key.compromisedAt !== 0n) {
+    await deps.store.withTransaction((db) =>
+      deps.store.resolveKeyAlert(
+        db,
+        issuer.issuerId,
+        pending,
+        "rejected",
+        actor.kind === "staff" ? actor.staffId : null,
+        null,
+      ),
+    );
+    return { kind: "already_rejected" };
+  }
   if (deps.now() >= key.validFrom) return { kind: "already_active", validFrom: key.validFrom };
   const sig = await approver.signDigest(
     keyRejectionDigest({ issuerId: issuer.issuerId, signer: pending, validFrom: key.validFrom }),
@@ -126,6 +147,14 @@ export async function rejectPendingKey(
   const txHash = await deps.registry.submitRejection(issuer.issuerId, pending, toSignatureHex(sig));
   if (!(await deps.registry.waitForSuccess(txHash))) return { kind: "reverted", txHash };
   await deps.store.withTransaction(async (db) => {
+    await deps.store.resolveKeyAlert(
+      db,
+      issuer.issuerId,
+      pending,
+      "rejected",
+      actor.kind === "staff" ? actor.staffId : null,
+      txHash,
+    );
     await deps.staff.audit(db, {
       issuerId: issuer.issuerId,
       actor,

@@ -52,6 +52,15 @@ export class FakeIssuerApi {
   ];
   readonly staff: Member[];
   readonly invites = new Map<string, Member>();
+  now = 1_797_900_000;
+  readonly keyAlerts: {
+    signer: string;
+    validFrom: number;
+    txHash: string;
+    blockNumber: number;
+    detectedAt: string;
+    state: "pending" | "active" | "blocked" | "unknown";
+  }[] = [];
 
   constructor(loginAs: Role, inviteToken?: string, inviteRole: Role = "operator") {
     const base = { active: true, createdAt: "2026-12-20T00:00:00.000000Z" };
@@ -149,6 +158,24 @@ export class FakeIssuerApi {
     if (this.signedIn === null) return json(401, { error: "unauthorized" });
     const role = this.signedIn.role;
 
+    if (method === "GET" && path === "/v0/keys/alerts") {
+      return json(200, { now: this.now, alerts: this.keyAlerts });
+    }
+    const keyAction = /^\/v0\/keys\/alerts\/(0x[0-9a-fA-F]{40})\/(reject|dismiss)$/.exec(path);
+    if (method === "POST" && keyAction) {
+      if (role !== "admin") return json(403, { error: "forbidden" });
+      const index = this.keyAlerts.findIndex((a) => a.signer === keyAction[1]);
+      if (index < 0) return json(404, { error: "not_found" });
+      if (keyAction[2] === "dismiss" && body?.confirmSigner !== keyAction[1]) {
+        return json(400, { error: "confirmation_mismatch" });
+      }
+      this.keyAlerts.splice(index, 1);
+      this.record(keyAction[2] === "reject" ? "issuer.key_rejected" : "issuer.key_alert_dismissed");
+      return json(200, {
+        signer: keyAction[1],
+        state: keyAction[2] === "reject" ? "blocked" : "dismissed",
+      });
+    }
     if (method === "GET" && path === "/v0/documents") {
       const status = url.searchParams.get("status");
       return json(200, {

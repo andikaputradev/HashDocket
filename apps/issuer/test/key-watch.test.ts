@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { keccak256, recoverAddress, toHex, zeroAddress, type Address, type Hex } from "viem";
+import { keccak256, recoverAddress, toHex, zeroAddress } from "viem";
 import { privateKeyToAddress } from "viem/accounts";
 import { issuerIdFromDid, keyRejectionDigest, verifyAuditChain } from "@hashdocket/proof-format";
-import type { KeyAddedEvent, KeyRegistry, OnChainKey } from "../src/key-registry.js";
 import { KeyWatcher, rejectPendingKey } from "../src/key-watch.js";
 import { generateApiKey, hashApiKey } from "../src/keys.js";
 import type { Logger } from "../src/pipeline.js";
@@ -10,6 +9,7 @@ import { SignerFactory } from "../src/signer-factory.js";
 import { StaffStore } from "../src/staff-store.js";
 import { IssuanceStore } from "../src/store.js";
 import { createTestDb, type TestDb } from "./db.js";
+import { FakeKeyRegistry } from "./fakes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const DID = "did:web:key-watch.example";
@@ -19,66 +19,6 @@ const issuerAddress = privateKeyToAddress(ISSUER_KEY);
 const expectedNext = privateKeyToAddress(keccak256(toHex("key watch planned rotation")));
 const rogue = privateKeyToAddress(keccak256(toHex("key watch rogue")));
 const outsiderIssuer = issuerIdFromDid("did:web:not-ours.example");
-
-class FakeKeyRegistry implements KeyRegistry {
-  readonly caip2 = "eip155:31337";
-  readonly address: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-  block = 100n;
-  readonly events: KeyAddedEvent[] = [];
-  readonly keys = new Map<string, OnChainKey>();
-  readonly rejections: { issuerId: Hex; signer: Address; signature: Hex }[] = [];
-  readonly ranges: [bigint, bigint][] = [];
-
-  add(id: Hex, signer: Address, validFrom: bigint): void {
-    this.block += 1n;
-    this.events.push({
-      issuerId: id,
-      signer,
-      validFrom,
-      blockNumber: this.block,
-      txHash: keccak256(toHex(`add-${signer}-${String(this.block)}`)),
-    });
-    this.keys.set(`${id}:${signer.toLowerCase()}`, {
-      validFrom,
-      validUntil: 0n,
-      compromisedAt: 0n,
-    });
-  }
-
-  latestBlock(): Promise<bigint> {
-    return Promise.resolve(this.block);
-  }
-
-  keyAddedEvents(fromBlock: bigint, toBlock: bigint): Promise<KeyAddedEvent[]> {
-    this.ranges.push([fromBlock, toBlock]);
-    return Promise.resolve(
-      this.events.filter((e) => e.blockNumber >= fromBlock && e.blockNumber <= toBlock),
-    );
-  }
-
-  keyOf(id: Hex, signer: Address): Promise<OnChainKey> {
-    return Promise.resolve(
-      this.keys.get(`${id}:${signer.toLowerCase()}`) ?? {
-        validFrom: 0n,
-        validUntil: 0n,
-        compromisedAt: 0n,
-      },
-    );
-  }
-
-  submitRejection(id: Hex, signer: Address, signature: Hex): Promise<Hex> {
-    this.rejections.push({ issuerId: id, signer, signature });
-    const key = this.keys.get(`${id}:${signer.toLowerCase()}`);
-    if (key !== undefined) {
-      this.keys.set(`${id}:${signer.toLowerCase()}`, { ...key, compromisedAt: key.validFrom });
-    }
-    return Promise.resolve(keccak256(toHex(`reject-${signer}`)));
-  }
-
-  waitForSuccess(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-}
 
 describe.skipIf(url === undefined)("watching key additions on chain", () => {
   let db: TestDb;

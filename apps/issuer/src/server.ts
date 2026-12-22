@@ -2,7 +2,7 @@ import { buildIssuerApp } from "./app.js";
 import { authConfigOf, loadIssuerConfig } from "./config.js";
 import { ViemChainReader } from "@hashdocket/proof-format";
 import { Revoker } from "./revoker.js";
-import { createRuntime } from "./runtime.js";
+import { createRuntime, keyRegistryOf } from "./runtime.js";
 
 async function main(): Promise<void> {
   const config = loadIssuerConfig();
@@ -17,6 +17,11 @@ async function main(): Promise<void> {
       endpoints: { [`eip155:${String(config.CHAIN_ID)}`]: [config.CHAIN_RPC_URL] },
       minAgreement: 1,
     }),
+    keys: {
+      registry: keyRegistryOf(config, runtime.chain.account),
+      signers: runtime.signers,
+      now: () => BigInt(Math.floor(Date.now() / 1000)),
+    },
   });
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "shutting down");

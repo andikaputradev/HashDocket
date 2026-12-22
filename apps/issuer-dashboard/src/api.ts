@@ -117,6 +117,29 @@ export class ApiError extends Error {
   }
 }
 
+const KeyAlertSchema = z.object({
+  signer: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+  validFrom: z.number().int().positive(),
+  txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
+  blockNumber: z.number().int().nonnegative(),
+  detectedAt: z.string(),
+  state: z.enum(["pending", "active", "blocked", "unknown"]),
+});
+
+const KeyAlertsSchema = z.object({
+  now: z.number().int().positive(),
+  alerts: z.array(KeyAlertSchema),
+});
+
+const KeyAlertResultSchema = z.object({
+  signer: z.string(),
+  state: z.enum(["blocked", "dismissed"]),
+  txHash: z.string().optional(),
+});
+
+export type KeyAlert = z.infer<typeof KeyAlertSchema>;
+export type KeyAlerts = z.infer<typeof KeyAlertsSchema>;
+
 export class IssuerClient {
   constructor(
     private readonly baseUrl: string,
@@ -250,6 +273,28 @@ export class IssuerClient {
     const q = new URLSearchParams({ limit: "50" });
     if (before !== undefined) q.set("before", before);
     return this.call(AuditSchema, "GET", `/v0/audit?${q.toString()}`);
+  }
+
+  keyAlerts(): Promise<KeyAlerts> {
+    return this.call(KeyAlertsSchema, "GET", "/v0/keys/alerts");
+  }
+
+  rejectKey(signer: string): Promise<z.infer<typeof KeyAlertResultSchema>> {
+    return this.call(
+      KeyAlertResultSchema,
+      "POST",
+      `/v0/keys/alerts/${encodeURIComponent(signer)}/reject`,
+      {},
+    );
+  }
+
+  dismissKeyAlert(signer: string): Promise<z.infer<typeof KeyAlertResultSchema>> {
+    return this.call(
+      KeyAlertResultSchema,
+      "POST",
+      `/v0/keys/alerts/${encodeURIComponent(signer)}/dismiss`,
+      { confirmSigner: signer },
+    );
   }
 
   list(

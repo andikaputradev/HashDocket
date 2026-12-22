@@ -298,3 +298,23 @@ input[type="text"] {
   box-sizing: border-box;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+.alert {
+  border: 2px solid var(--bad);
+  border-radius: 8px;
+  padding: 1rem;
+}
+.alert h2 {
+  margin-top: 0;
+  color: var(--bad);
+}
+.alert ul {
+  padding-left: 1.25rem;
+}
+.alert li p {
+  overflow-wrap: anywhere;
+}
+.alert .actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}

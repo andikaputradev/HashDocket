@@ -21,10 +21,11 @@ export class HttpError extends Error {
   }
 }
 
-export type Capability = "read" | "issue" | "revoke" | "manage_staff" | "read_audit";
+export type Capability =
+  "read" | "issue" | "revoke" | "manage_staff" | "read_audit" | "manage_keys";
 
 const ROLE_CAPABILITIES: Readonly<Record<StaffRole, readonly Capability[]>> = {
-  admin: ["read", "issue", "revoke", "manage_staff", "read_audit"],
+  admin: ["read", "issue", "revoke", "manage_staff", "read_audit", "manage_keys"],
   operator: ["read", "issue"],
   viewer: ["read"],
 };

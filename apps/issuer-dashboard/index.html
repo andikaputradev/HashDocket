@@ -41,6 +41,17 @@
       </section>
 
       <div id="app-view" hidden>
+        <section id="key-alerts" class="alert" aria-labelledby="key-alerts-title" hidden>
+          <h2 id="key-alerts-title">Peringatan keamanan: kunci tak dikenal</h2>
+          <p class="hint">
+            Kunci penanda tangan baru tercatat untuk lembaga ini, tetapi tidak cocok dengan kunci
+            yang dipakai atau direncanakan layanan penerbitan.
+          </p>
+          <ul id="key-alerts-list"></ul>
+          <p id="key-alerts-help" class="hint" hidden>
+            Hanya admin penerbit yang dapat menolak kunci. Segera beri tahu admin lembaga Anda.
+          </p>
+        </section>
         <section id="issue-section" aria-labelledby="new-title">
           <h2 id="new-title">Terbitkan dokumen</h2>
           <ol class="steps">

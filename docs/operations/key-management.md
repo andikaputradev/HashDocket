@@ -48,12 +48,13 @@ Worker memeriksa status penerbit dan kunci on-chain sebelum menyegel setiap batc
 
 ## Kunci tak dikenal muncul
 
-Log audit dashboard menampilkan "Kunci tak dikenal ditambahkan ke penerbit ini" (`issuer.unexpected_key_added`), dan worker mencatat peringatan `unexpected key added for issuer`.
+Dashboard penerbit menampilkan spanduk "Peringatan keamanan: kunci tak dikenal" di atas halaman untuk semua staf, lengkap dengan alamat kunci, waktu aktifnya, dan sisa waktu untuk menolak. Riwayat audit mencatat `issuer.unexpected_key_added`, dan worker menulis peringatan `unexpected key added for issuer` di log.
 
 1. Cocokkan alamatnya dengan rencana rotasi dan transaksi Safe governor. Jangan menunggu: penolakan hanya mungkin sebelum `validFrom` yang tercantum di entri audit.
-2. Bila kunci itu bukan milik penerbit, jalankan `pnpm issuer:reject-key --did <did> --key <alamat>` di lingkungan layanan penerbitan. Perintah ini menandatangani penolakan dengan kunci penerbit saat ini, mengirimnya lewat relayer, dan mencatat `issuer.key_rejected`.
-3. Bila penolakan gagal (misalnya kunci penerbit sendiri sedang tidak aktif), minta guardian menjalankan `markCompromised(issuerId, alamat, waktuSekarang)` sebelum `validFrom`.
-4. Perlakukan sebagai insiden pada governor: periksa siapa yang menyetujui transaksi `addKey`, ganti penandatangan Safe yang terlibat, dan catat sesuai NIST SP 800-61.
+2. Bila kunci itu bukan milik penerbit, admin penerbit menekan "Tolak kunci" di spanduk dashboard, atau operator menjalankan `pnpm issuer:reject-key --did <did> --key <alamat>` di lingkungan layanan penerbitan. Keduanya menandatangani penolakan dengan kunci penerbit saat ini, mengirimnya lewat relayer, dan mencatat `issuer.key_rejected`.
+3. Bila kunci itu ternyata milik lembaga (misalnya rotasi yang lupa didaftarkan dengan `issuer:expect-key`), admin menekan "Ini kunci kami". Tindakan ini dicatat sebagai `issuer.key_alert_dismissed`.
+4. Bila penolakan gagal (misalnya kunci penerbit sendiri sedang tidak aktif), minta guardian menjalankan `markCompromised(issuerId, alamat, waktuSekarang)` sebelum `validFrom`.
+5. Perlakukan sebagai insiden pada governor: periksa siapa yang menyetujui transaksi `addKey`, ganti penandatangan Safe yang terlibat, dan catat sesuai NIST SP 800-61.
 
 Kunci yang sudah ditolak tidak dapat dipakai lagi. Bila penolakannya keliru, buat kunci KMS baru dan ulangi rotasi.
 

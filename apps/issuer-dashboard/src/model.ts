@@ -44,6 +44,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "issuer.key_added_on_chain": "Kunci baru tercatat di blockchain",
   "issuer.unexpected_key_added": "Kunci tak dikenal ditambahkan ke penerbit ini",
   "issuer.key_rejected": "Menolak kunci yang belum aktif",
+  "issuer.key_alert_dismissed": "Menandai kunci baru sebagai milik lembaga",
 };
 
 export function actorText(
@@ -73,7 +74,44 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
   already_revoked: "Dokumen sudah dicabut.",
   revocation_reverted: "Transaksi pencabutan ditolak jaringan. Hubungi operator.",
   invalid_body: "Data yang dikirim tidak valid.",
+  key_already_active:
+    "Kunci ini sudah aktif sehingga tidak dapat ditolak lagi. Hubungi guardian HashDocket.",
+  own_key: "Kunci ini adalah kunci penanda tangan lembaga Anda saat ini.",
+  key_registry_unavailable: "Layanan tidak terhubung ke registry kunci. Hubungi operator.",
+  chain_reverted: "Transaksi ditolak jaringan. Hubungi operator.",
+  confirmation_mismatch: "Konfirmasi alamat kunci tidak cocok.",
 };
+
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}...${address.slice(-4)}`;
+}
+
+export function remainingText(seconds: number): string {
+  if (seconds <= 0) return "waktu penolakan sudah habis";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `tersisa ${String(hours)} jam ${String(minutes)} menit`;
+  if (minutes > 0) return `tersisa ${String(minutes)} menit`;
+  return "tersisa kurang dari 1 menit";
+}
+
+export function keyAlertText(
+  alert: { signer: string; validFrom: number; state: "pending" | "active" | "blocked" | "unknown" },
+  now: number,
+): string {
+  const at = formatDateTime(new Date(alert.validFrom * 1000).toISOString());
+  const who = `Kunci ${alert.signer} ditambahkan untuk lembaga ini di blockchain`;
+  switch (alert.state) {
+    case "pending":
+      return `${who} dan akan aktif pada ${at} WIB (${remainingText(alert.validFrom - now)}). Bila ini bukan kunci lembaga Anda, tolak sebelum waktu itu.`;
+    case "active":
+      return `${who} dan sudah aktif sejak ${at} WIB, sehingga tidak dapat ditolak lagi dari sini. Bila ini bukan kunci lembaga Anda, segera hubungi guardian HashDocket.`;
+    case "blocked":
+      return `${who} dan sudah ditolak atau ditandai bocor, sehingga tidak dapat dipakai.`;
+    case "unknown":
+      return `${who}. Statusnya di blockchain tidak dapat dibaca saat ini; kunci akan aktif pada ${at} WIB.`;
+  }
+}
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiError)

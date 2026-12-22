@@ -70,12 +70,12 @@ Penanda tangan (`apps/issuer/src/signers.ts`) memakai antarmuka `DigestSigner`. 
 
 Staf lembaga masuk ke dashboard dengan passkey (WebAuthn) yang diverifikasi di layanan penerbitan memakai `@simplewebauthn/server`. Data login tetap di PostgreSQL milik operator (`db/migrations/003_staff.sql`).
 
-| Peran     | Membaca dokumen | Memesan dan mendaftarkan PDF | Mencabut | Mengelola staf dan membaca audit |
-| --------- | --------------- | ---------------------------- | -------- | -------------------------------- |
-| admin     | ya              | ya                           | ya       | ya                               |
-| operator  | ya              | ya                           | tidak    | tidak                            |
-| pemeriksa | ya              | tidak                        | tidak    | tidak                            |
-| API key   | ya              | ya                           | ya       | tidak                            |
+| Peran     | Membaca dokumen dan peringatan kunci | Memesan dan mendaftarkan PDF | Mencabut | Mengelola staf, audit, dan peringatan kunci |
+| --------- | ------------------------------------ | ---------------------------- | -------- | ------------------------------------------- |
+| admin     | ya                                   | ya                           | ya       | ya                                          |
+| operator  | ya                                   | ya                           | tidak    | tidak                                       |
+| pemeriksa | ya                                   | tidak                        | tidak    | tidak                                       |
+| API key   | ya                                   | ya                           | ya       | tidak                                       |
 
 - Pendaftaran hanya lewat undangan sekali pakai (token 32 bita, disimpan sebagai SHA-256, berlaku `INVITE_TTL_HOURS`). Admin pertama dibuat dengan `staff:create`, admin berikutnya dari dashboard.
 - Passkey wajib discoverable dan wajib verifikasi pengguna (`userVerification: required`). Challenge disimpan di basis data, berlaku lima menit, dan dihapus saat dipakai sehingga tidak bisa diputar ulang. Penghitung tanda tangan yang mundur ditolak.
@@ -88,7 +88,7 @@ Staf lembaga masuk ke dashboard dengan passkey (WebAuthn) yang diverifikasi di l
 
 ## Penjaga kunci penerbit
 
-Sebelum menyegel batch, worker membaca `IssuerRegistry` dan hanya menandatangani bila penerbit Active dan kunci penandatangannya Active saat ini serta `KEY_GUARD_MARGIN_MINUTES` ke depan, agar batch tidak dijangkarkan setelah kunci pensiun. Bila RPC tidak dapat dihubungi, batch tidak disegel (fail closed). Pergantian kunci memakai `issuer:set-signer`, yang menolak kunci yang belum Active on-chain. Penambahan dan pensiun kunci berlaku setelah jeda aktivasi (ADR-0012). Worker memantau event `KeyAdded`, mencatat kunci yang bukan penanda tangan saat ini dan tidak didaftarkan lewat `issuer:expect-key` sebagai `issuer.unexpected_key_added`, dan `issuer:reject-key` menolak kunci itu sebelum berlaku. Prosedur lengkap ada di [runbook kunci dan peran](operations/key-management.md).
+Sebelum menyegel batch, worker membaca `IssuerRegistry` dan hanya menandatangani bila penerbit Active dan kunci penandatangannya Active saat ini serta `KEY_GUARD_MARGIN_MINUTES` ke depan, agar batch tidak dijangkarkan setelah kunci pensiun. Bila RPC tidak dapat dihubungi, batch tidak disegel (fail closed). Pergantian kunci memakai `issuer:set-signer`, yang menolak kunci yang belum Active on-chain. Penambahan dan pensiun kunci berlaku setelah jeda aktivasi (ADR-0012). Worker memantau event `KeyAdded`, mencatat kunci yang bukan penanda tangan saat ini dan tidak didaftarkan lewat `issuer:expect-key` sebagai `issuer.unexpected_key_added`, dan membuka peringatan di tabel `key_alerts`. Dashboard menampilkan peringatan itu sebagai spanduk untuk semua staf; hanya admin yang dapat menolak kunci (`POST /v0/keys/alerts/:signer/reject`) atau menandainya sebagai milik lembaga (`POST /v0/keys/alerts/:signer/dismiss`, wajib mengulang alamat kunci). `issuer:reject-key` melakukan penolakan yang sama dari server. Prosedur lengkap ada di [runbook kunci dan peran](operations/key-management.md).
 
 ## Belum termasuk
 

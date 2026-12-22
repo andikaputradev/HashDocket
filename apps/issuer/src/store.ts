@@ -14,6 +14,14 @@ export interface IssuerRecord {
   readonly active: boolean;
 }
 
+export interface KeyAlertRecord {
+  readonly signer: Address;
+  readonly validFrom: bigint;
+  readonly txHash: Hex;
+  readonly blockNumber: bigint;
+  readonly createdAt: string;
+}
+
 export interface PendingDoc {
   readonly docId: Hex;
   readonly docHash: Hex;
@@ -310,6 +318,67 @@ export class IssuanceStore {
     const res = await this.pool.query(
       "SELECT 1 FROM expected_keys WHERE issuer_id = $1 AND signer = $2",
       [b(issuerId), signer.toLowerCase()],
+    );
+    return res.rowCount === 1;
+  }
+
+  async openKeyAlert(
+    db: Queryable,
+    alert: {
+      issuerId: Hex;
+      signer: Address;
+      validFrom: bigint;
+      txHash: Hex;
+      blockNumber: bigint;
+    },
+  ): Promise<void> {
+    await db.query(
+      `INSERT INTO key_alerts (issuer_id, signer, valid_from, tx_hash, block_number)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (issuer_id, signer) DO NOTHING`,
+      [
+        b(alert.issuerId),
+        alert.signer.toLowerCase(),
+        alert.validFrom.toString(),
+        alert.txHash.toLowerCase(),
+        alert.blockNumber.toString(),
+      ],
+    );
+  }
+
+  async openKeyAlerts(issuerId: Hex): Promise<KeyAlertRecord[]> {
+    const res = await this.pool.query<{
+      signer: Address;
+      valid_from: string;
+      tx_hash: Hex;
+      block_number: string;
+      created_at: string;
+    }>(
+      `SELECT signer, valid_from, tx_hash, block_number,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+       FROM key_alerts WHERE issuer_id = $1 AND status = 'open' ORDER BY valid_from, signer`,
+      [b(issuerId)],
+    );
+    return res.rows.map((r) => ({
+      signer: r.signer,
+      validFrom: BigInt(r.valid_from),
+      txHash: r.tx_hash,
+      blockNumber: BigInt(r.block_number),
+      createdAt: r.created_at,
+    }));
+  }
+
+  async resolveKeyAlert(
+    db: Queryable,
+    issuerId: Hex,
+    signer: Address,
+    status: "rejected" | "dismissed",
+    staffId: string | null,
+    txHash: Hex | null,
+  ): Promise<boolean> {
+    const res = await db.query(
+      `UPDATE key_alerts SET status = $3, resolved_at = now(), resolved_by = $4, resolution_tx = $5
+       WHERE issuer_id = $1 AND signer = $2 AND status = 'open'`,
+      [b(issuerId), signer.toLowerCase(), status, staffId, txHash?.toLowerCase() ?? null],
     );
     return res.rowCount === 1;
   }

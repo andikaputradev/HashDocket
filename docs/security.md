@@ -39,24 +39,24 @@ Slither 0.11.6 dijalankan lokal pada 22 Desember 2026 dan menemukan 7 hasil dari
 
 Status per 22 Desember 2026. Butir bertanda pihak luar tidak dapat diselesaikan di dalam repositori.
 
-| Butir                                                  | Status                   | Catatan                                                                                    |
-| ------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------ |
-| Rantai hash log audit dan penjangkaran berkala         | Selesai                  | `db/migrations/004_audit_chain.sql`, `GET /v0/audit/verify`                                |
-| Penjaga kunci on-chain sebelum menyegel batch          | Selesai                  | Fail closed bila RPC tidak tersedia; margin 60 menit sebelum kunci pensiun                 |
-| Rotasi kunci penerbit yang aman                        | Selesai                  | `issuer:set-signer` dan [runbook](operations/key-management.md)                            |
-| Jeda aktivasi kunci dan penolakan kunci asing          | Selesai                  | ADR-0012; bawaan 12 jam; pemantau `KeyAdded` dan `issuer:reject-key`                       |
-| Batas laju khusus endpoint masuk                       | Selesai                  | `AUTH_RATE_LIMIT_MAX`                                                                      |
-| Analisis statis kode aplikasi                          | Selesai                  | CodeQL di CI, Slither untuk kontrak                                                        |
-| Paket audit kontrak (scope, invarian, model ancaman)   | Selesai                  | [docs/audit](audit/README.md); cakupan uji kontrak 100% cabang                             |
-| Scope uji penetrasi                                    | Selesai                  | [docs/operations/pentest-scope.md](operations/pentest-scope.md)                            |
-| Audit smart contract independen                        | Butuh pihak luar         | Auditor dipilih dan dibayar pemilik proyek; temuan harus diperbaiki dan diverifikasi ulang |
-| Uji penetrasi API, dashboard, dan verifier             | Butuh pihak luar         | Dijalankan di staging dengan izin tertulis                                                 |
-| Penetapan pemegang peran dan pembentukan Safe multisig | Butuh keputusan pemilik  | Nama dan alamat dicatat di luar repositori                                                 |
-| Pemilihan L2 dan uji biaya gas di testnet              | Butuh dana dan keputusan | Gas eksekusi lokal tercatat di paket audit; biaya data L1 belum terukur                    |
-| Uji passkey di perangkat dan browser nyata             | Butuh perangkat          | Test otomatis memakai authenticator perangkat lunak                                        |
-| Jangkar kepercayaan PSrE produksi                      | Butuh pihak luar         | Sidik jari root resmi diverifikasi operator                                                |
-| Pemantauan event kontrak dan saldo relayer             | Butuh infrastruktur      | Daftar event ada di runbook                                                                |
-| Program pelaporan kerentanan privat aktif              | Butuh pemilik repositori | Aktifkan private vulnerability reporting di pengaturan GitHub                              |
+| Butir                                                  | Status                   | Catatan                                                                                        |
+| ------------------------------------------------------ | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| Rantai hash log audit dan penjangkaran berkala         | Selesai                  | `db/migrations/004_audit_chain.sql`, `GET /v0/audit/verify`                                    |
+| Penjaga kunci on-chain sebelum menyegel batch          | Selesai                  | Fail closed bila RPC tidak tersedia; margin 60 menit sebelum kunci pensiun                     |
+| Rotasi kunci penerbit yang aman                        | Selesai                  | `issuer:set-signer` dan [runbook](operations/key-management.md)                                |
+| Jeda aktivasi kunci dan penolakan kunci asing          | Selesai                  | ADR-0012; bawaan 12 jam; spanduk peringatan dan tombol tolak di dashboard, `issuer:reject-key` |
+| Batas laju khusus endpoint masuk                       | Selesai                  | `AUTH_RATE_LIMIT_MAX`                                                                          |
+| Analisis statis kode aplikasi                          | Selesai                  | CodeQL di CI, Slither untuk kontrak                                                            |
+| Paket audit kontrak (scope, invarian, model ancaman)   | Selesai                  | [docs/audit](audit/README.md); cakupan uji kontrak 100% cabang                                 |
+| Scope uji penetrasi                                    | Selesai                  | [docs/operations/pentest-scope.md](operations/pentest-scope.md)                                |
+| Audit smart contract independen                        | Butuh pihak luar         | Auditor dipilih dan dibayar pemilik proyek; temuan harus diperbaiki dan diverifikasi ulang     |
+| Uji penetrasi API, dashboard, dan verifier             | Butuh pihak luar         | Dijalankan di staging dengan izin tertulis                                                     |
+| Penetapan pemegang peran dan pembentukan Safe multisig | Butuh keputusan pemilik  | Nama dan alamat dicatat di luar repositori                                                     |
+| Pemilihan L2 dan uji biaya gas di testnet              | Butuh dana dan keputusan | Gas eksekusi lokal tercatat di paket audit; biaya data L1 belum terukur                        |
+| Uji passkey di perangkat dan browser nyata             | Butuh perangkat          | Test otomatis memakai authenticator perangkat lunak                                            |
+| Jangkar kepercayaan PSrE produksi                      | Butuh pihak luar         | Sidik jari root resmi diverifikasi operator                                                    |
+| Pemantauan event kontrak dan saldo relayer             | Butuh infrastruktur      | Daftar event ada di runbook                                                                    |
+| Program pelaporan kerentanan privat aktif              | Butuh pemilik repositori | Aktifkan private vulnerability reporting di pengaturan GitHub                                  |
 
 ## Melaporkan kerentanan
 

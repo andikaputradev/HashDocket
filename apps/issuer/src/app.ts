@@ -18,6 +18,7 @@ import {
   resolveSession,
   type AuthConfig,
 } from "./auth.js";
+import { registerKeyAlertRoutes, type KeyAlertDeps } from "./key-alerts.js";
 import { hashApiKey, isWellFormedApiKey, randomBytes32, randomDocId } from "./keys.js";
 import { HttpError, actorOf, authorize } from "./principal.js";
 import type { Revoker } from "./revoker.js";
@@ -81,6 +82,7 @@ export interface IssuerAppDeps {
   readonly staff: StaffStore;
   readonly revoker: Revoker;
   readonly reader?: ChainReader;
+  readonly keys?: KeyAlertDeps;
 }
 
 const PUBLIC_ROUTES = new Set([
@@ -187,6 +189,11 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
     store,
     staff,
     ...(deps.reader === undefined ? {} : { reader: deps.reader }),
+  });
+  registerKeyAlertRoutes(app, {
+    store,
+    staff,
+    ...(deps.keys === undefined ? {} : { keys: deps.keys }),
   });
 
   app.get("/healthz", () => ({ status: "ok" }));
