@@ -1,0 +1,246 @@
+{
+  "description": "HashDocket proof format v0 test vectors. Keys below are public test keys and must never hold funds.",
+  "constants": {
+    "leafTag": "0xd2cc3dac6bac6c0df335d128d1016860ca79593a66d09dcb5ac6cb8bbdfbf888",
+    "superTag": "0xa7232042477e0cacf19248a17417b5f58ac2cf96102dcd565e5de95f47d2266d",
+    "domainName": "HashDocket",
+    "domainVersion": "0",
+    "batchTypeHash": "0xbec45de1325548c63ccc68189d287d435055eca9986fb3ff7bbf0c1bff3fc76c"
+  },
+  "issuerA": {
+    "did": "did:web:pelatihan.contoh.id",
+    "issuerId": "0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686",
+    "privateKey": "0x6e5b912358de8f6ad246e27996790f38812ccc8918f8514ca0169cd38a732ed0",
+    "address": "0x559D45a31c0d3A2dF943f66314F09Fb43bCf3E76",
+    "batchSeq": 1,
+    "issuedAt": 1797897600,
+    "leafCount": 3,
+    "root": "0x4b706a83cbe696d1fc7f900e91deeb55c9a31bf5b25c1683941d4eab1cf82410",
+    "digest": "0xf4679cf22006c09040319abd75ecb4e1543b96987e09a99e14590021cf1fab06",
+    "signature": "0x4a3f00d8d157074a1cb848fd4061064c094d6b030c10bbfc654f4b2950384e0b3f5682bfa4939ac0335f90b3bfd6ab403abd9d51bcc34b83cb409cc54160df4e1b"
+  },
+  "issuerB": {
+    "did": "did:web:kampus.contoh.ac.id",
+    "issuerId": "0x621061d830fec8c6c7a671c9081cf207e3c6362638c3cfe6fa3c8e78e0f9343f",
+    "privateKey": "0x1c77fb36d9c06a8576798ced0f303242f747458a2d09fe16e5f0073f9e65d9a8",
+    "address": "0x657ECd53C1D6bc47281b84495324fEAC3e8d29C8",
+    "root": "0xd47a5e1781a90eafe218c94a52a8b7d76f22741e737fc268e7d06683566341ad",
+    "signature": "0xf701db3b1d742da10bf73ddd78ed7932f6a7014144555e26ca9e6e5caa70d8723cae146dba4a56a6afa1cb5b9d72259239e888bf74121c525b8b378f227b88c31b"
+  },
+  "superRoot": "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c",
+  "documents": [
+    {
+      "docId": "0xbb0e4f49443794d901e8969ff11bd112",
+      "docHash": "0xfa5a0250da7b83a534b0d0a6112db77fdabb2dbbbdccabf7d79bdffe26b7d099",
+      "salt": "0x9677838199f12d36f5ee971d49f68abc68282968d696f9091570be6d9b730a07",
+      "metaHash": "0x39c0b5987d233d76a812b68fd072103def6b0b294960b6f21db33914f4d0774b",
+      "leaf": "0x00b461052afd2ebe8719e4d60af7e12a6ae43d68a2727cee5b131ca83dd9da74"
+    },
+    {
+      "docId": "0x664b4034b8fc71c0322dbf8d32631aed",
+      "docHash": "0x6eff2c6b6df2b3ce4d451b61863281d3e407779537e864a6e15525b800437af1",
+      "salt": "0x134b792091e5e2cde29804f30ac5a7621d87977daadad5d2919724720f249f48",
+      "metaHash": "0x39c0b5987d233d76a812b68fd072103def6b0b294960b6f21db33914f4d0774b",
+      "leaf": "0x61d6d53206ae785b657f2f0400c55abaf14c068487e035238084d0406840a8e8"
+    },
+    {
+      "docId": "0xf0d4c476cf15853d3e6e93439e5e036b",
+      "docHash": "0xe86381a416ea3621cda4b2e26481dfff4a04070fd39238e5e5a107640a00b6c1",
+      "salt": "0x781530e64d1aa0f2a1be1650ad57aa932d4778d8249b6a9f468ee4ab8a8bf3b6",
+      "metaHash": "0x39c0b5987d233d76a812b68fd072103def6b0b294960b6f21db33914f4d0774b",
+      "leaf": "0x05c3a7ec2ce29de20e4caec7b2c28e3208e537520799093d9cf5fae6502193eb"
+    },
+    {
+      "docId": "0xb08f1d661bff63697bdea88f56449b0d",
+      "docHash": "0xb033fba64078234147aeb775c8f0965f12fef81dc08b4e5124a13bd0a32e4f06",
+      "salt": "0x0fc5a9922b5ae9d9b86bcf3a5f1ccc7f7e888d9a29b8a33ff1c27b01c6cdc7c8",
+      "metaHash": "0x39c0b5987d233d76a812b68fd072103def6b0b294960b6f21db33914f4d0774b",
+      "leaf": "0xd47a5e1781a90eafe218c94a52a8b7d76f22741e737fc268e7d06683566341ad"
+    }
+  ],
+  "revocation": {
+    "issuerId": "0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686",
+    "leaf": "0x61d6d53206ae785b657f2f0400c55abaf14c068487e035238084d0406840a8e8",
+    "reason": 1,
+    "digest": "0x29843e647e6a917797f2285b7b207054c994e7c164549ad37845f9fe83856900",
+    "signature": "0x52078d5e8acd2679ed6bbebcd288ce6f68297fd9a39393722f36f34c8bb8d6c1720a4dc862f725693688db9ebcf4265c6a89933881e85e8aaa2bb0f270cf1e6b1b"
+  },
+  "proofs": [
+    {
+      "spec": "hashdocket-proof/0.1.0",
+      "doc": {
+        "docId": "0xbb0e4f49443794d901e8969ff11bd112",
+        "docHash": "0xfa5a0250da7b83a534b0d0a6112db77fdabb2dbbbdccabf7d79bdffe26b7d099",
+        "salt": "0x9677838199f12d36f5ee971d49f68abc68282968d696f9091570be6d9b730a07",
+        "meta": {
+          "docType": "sertifikat",
+          "issuedAt": "2026-12-22"
+        }
+      },
+      "issuer": {
+        "did": "did:web:pelatihan.contoh.id",
+        "batchSeq": 1,
+        "leafCount": 3,
+        "issuedAt": 1797897600,
+        "root": "0x4b706a83cbe696d1fc7f900e91deeb55c9a31bf5b25c1683941d4eab1cf82410",
+        "path": [
+          "0x05c3a7ec2ce29de20e4caec7b2c28e3208e537520799093d9cf5fae6502193eb",
+          "0x61d6d53206ae785b657f2f0400c55abaf14c068487e035238084d0406840a8e8"
+        ],
+        "signer": "0x559D45a31c0d3A2dF943f66314F09Fb43bCf3E76",
+        "signature": "0x4a3f00d8d157074a1cb848fd4061064c094d6b030c10bbfc654f4b2950384e0b3f5682bfa4939ac0335f90b3bfd6ab403abd9d51bcc34b83cb409cc54160df4e1b"
+      },
+      "anchor": {
+        "superRoot": "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c",
+        "path": [
+          "0xbc3b83098bc9d2662af94637aefda12f7356d68466fa145c2dfc5f661b01e11f"
+        ],
+        "chains": [
+          {
+            "caip2": "eip155:31337",
+            "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+            "batchId": 1
+          }
+        ]
+      },
+      "registries": [
+        {
+          "caip2": "eip155:31337",
+          "issuerRegistry": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+          "revocationRegistry": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
+        }
+      ]
+    },
+    {
+      "spec": "hashdocket-proof/0.1.0",
+      "doc": {
+        "docId": "0x664b4034b8fc71c0322dbf8d32631aed",
+        "docHash": "0x6eff2c6b6df2b3ce4d451b61863281d3e407779537e864a6e15525b800437af1",
+        "salt": "0x134b792091e5e2cde29804f30ac5a7621d87977daadad5d2919724720f249f48",
+        "meta": {
+          "docType": "sertifikat",
+          "issuedAt": "2026-12-22"
+        }
+      },
+      "issuer": {
+        "did": "did:web:pelatihan.contoh.id",
+        "batchSeq": 1,
+        "leafCount": 3,
+        "issuedAt": 1797897600,
+        "root": "0x4b706a83cbe696d1fc7f900e91deeb55c9a31bf5b25c1683941d4eab1cf82410",
+        "path": [
+          "0xc5f25555fd135db0b46c26b87bee59248dac2b15528f0dc6fc50916a83b51d58"
+        ],
+        "signer": "0x559D45a31c0d3A2dF943f66314F09Fb43bCf3E76",
+        "signature": "0x4a3f00d8d157074a1cb848fd4061064c094d6b030c10bbfc654f4b2950384e0b3f5682bfa4939ac0335f90b3bfd6ab403abd9d51bcc34b83cb409cc54160df4e1b"
+      },
+      "anchor": {
+        "superRoot": "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c",
+        "path": [
+          "0xbc3b83098bc9d2662af94637aefda12f7356d68466fa145c2dfc5f661b01e11f"
+        ],
+        "chains": [
+          {
+            "caip2": "eip155:31337",
+            "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+            "batchId": 1
+          }
+        ]
+      },
+      "registries": [
+        {
+          "caip2": "eip155:31337",
+          "issuerRegistry": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+          "revocationRegistry": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
+        }
+      ]
+    },
+    {
+      "spec": "hashdocket-proof/0.1.0",
+      "doc": {
+        "docId": "0xf0d4c476cf15853d3e6e93439e5e036b",
+        "docHash": "0xe86381a416ea3621cda4b2e26481dfff4a04070fd39238e5e5a107640a00b6c1",
+        "salt": "0x781530e64d1aa0f2a1be1650ad57aa932d4778d8249b6a9f468ee4ab8a8bf3b6",
+        "meta": {
+          "docType": "sertifikat",
+          "issuedAt": "2026-12-22"
+        }
+      },
+      "issuer": {
+        "did": "did:web:pelatihan.contoh.id",
+        "batchSeq": 1,
+        "leafCount": 3,
+        "issuedAt": 1797897600,
+        "root": "0x4b706a83cbe696d1fc7f900e91deeb55c9a31bf5b25c1683941d4eab1cf82410",
+        "path": [
+          "0x00b461052afd2ebe8719e4d60af7e12a6ae43d68a2727cee5b131ca83dd9da74",
+          "0x61d6d53206ae785b657f2f0400c55abaf14c068487e035238084d0406840a8e8"
+        ],
+        "signer": "0x559D45a31c0d3A2dF943f66314F09Fb43bCf3E76",
+        "signature": "0x4a3f00d8d157074a1cb848fd4061064c094d6b030c10bbfc654f4b2950384e0b3f5682bfa4939ac0335f90b3bfd6ab403abd9d51bcc34b83cb409cc54160df4e1b"
+      },
+      "anchor": {
+        "superRoot": "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c",
+        "path": [
+          "0xbc3b83098bc9d2662af94637aefda12f7356d68466fa145c2dfc5f661b01e11f"
+        ],
+        "chains": [
+          {
+            "caip2": "eip155:31337",
+            "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+            "batchId": 1
+          }
+        ]
+      },
+      "registries": [
+        {
+          "caip2": "eip155:31337",
+          "issuerRegistry": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+          "revocationRegistry": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
+        }
+      ]
+    },
+    {
+      "spec": "hashdocket-proof/0.1.0",
+      "doc": {
+        "docId": "0xb08f1d661bff63697bdea88f56449b0d",
+        "docHash": "0xb033fba64078234147aeb775c8f0965f12fef81dc08b4e5124a13bd0a32e4f06",
+        "salt": "0x0fc5a9922b5ae9d9b86bcf3a5f1ccc7f7e888d9a29b8a33ff1c27b01c6cdc7c8",
+        "meta": {
+          "docType": "sertifikat",
+          "issuedAt": "2026-12-22"
+        }
+      },
+      "issuer": {
+        "did": "did:web:kampus.contoh.ac.id",
+        "batchSeq": 1,
+        "leafCount": 1,
+        "issuedAt": 1797897600,
+        "root": "0xd47a5e1781a90eafe218c94a52a8b7d76f22741e737fc268e7d06683566341ad",
+        "path": [],
+        "signer": "0x657ECd53C1D6bc47281b84495324fEAC3e8d29C8",
+        "signature": "0xf701db3b1d742da10bf73ddd78ed7932f6a7014144555e26ca9e6e5caa70d8723cae146dba4a56a6afa1cb5b9d72259239e888bf74121c525b8b378f227b88c31b"
+      },
+      "anchor": {
+        "superRoot": "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c",
+        "path": [
+          "0xad67ee925c1bfd4823dbf108546b2989467739c4f9035707346cda5a5c524a3e"
+        ],
+        "chains": [
+          {
+            "caip2": "eip155:31337",
+            "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+            "batchId": 1
+          }
+        ]
+      },
+      "registries": [
+        {
+          "caip2": "eip155:31337",
+          "issuerRegistry": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+          "revocationRegistry": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
+        }
+      ]
+    }
+  ]
+}

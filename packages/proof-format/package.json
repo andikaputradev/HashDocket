@@ -1,0 +1,30 @@
+{
+  "name": "@hashdocket/proof-format",
+  "version": "0.1.0",
+  "description": "HashDocket proof format v0: hashing, Merkle trees, EIP-712 issuer signatures and proof verification",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "vectors": "tsx scripts/generate-vectors.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "fast-check": "5.0.1",
+    "tsx": "4.23.16"
+  }
+}
