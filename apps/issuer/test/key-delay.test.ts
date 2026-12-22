@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -11,6 +12,8 @@ import {
   type Address,
   type Chain,
   type Hex,
+  type PublicClient,
+  type WalletClient,
 } from "viem";
 import { privateKeyToAddress } from "viem/accounts";
 import { ViemChainReader, issuerIdFromDid } from "@hashdocket/proof-format";
@@ -32,7 +35,7 @@ const artifactPath = resolve(
   import.meta.dirname,
   "../../../contracts/out/IssuerRegistry.sol/IssuerRegistry.json",
 );
-const DELAY = 3600n;
+const DELAY = 4n;
 
 const abi = parseAbi([
   "constructor(uint48 adminDelay, address admin, address governor, address guardian, uint64 keyActivationDelay)",
@@ -60,11 +63,10 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
       nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
       rpcUrls: { default: { http: [rpcUrl ?? ""] } },
     };
-    const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
-    const wallet = createWalletClient({ chain, transport: http(rpcUrl) });
+    let publicClient: PublicClient;
+    let wallet: WalletClient;
     let governor: Address;
     let registry: ViemKeyRegistry;
-    let snapshot: Hex;
 
     let chainTime = 0n;
     const chainNow = () => chainTime;
@@ -73,13 +75,13 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
       chainTime = (await publicClient.getBlock()).timestamp;
     }
 
-    async function advance(seconds: bigint): Promise<void> {
-      await publicClient.request({
-        method: "evm_increaseTime" as never,
-        params: [toHex(seconds)] as never,
-      });
-      await publicClient.request({ method: "evm_mine" as never, params: [] as never });
-      await syncTime();
+    async function waitUntil(target: bigint): Promise<void> {
+      for (;;) {
+        await publicClient.request({ method: "evm_mine" as never, params: [] as never });
+        await syncTime();
+        if (chainTime >= target) return;
+        await sleep(500);
+      }
     }
 
     async function send(functionName: "registerIssuer" | "addKey", args: readonly [Hex, Hex]) {
@@ -97,11 +99,9 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
     }
 
     beforeAll(async () => {
+      publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
+      wallet = createWalletClient({ chain, transport: http(rpcUrl) });
       if (!existsSync(artifactPath)) throw new Error(`run forge build first: ${artifactPath}`);
-      snapshot = await publicClient.request({
-        method: "evm_snapshot" as never,
-        params: [] as never,
-      });
       const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as {
         bytecode: { object: Hex };
       };
@@ -150,7 +150,6 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
     });
 
     afterAll(async () => {
-      await publicClient.request({ method: "evm_revert" as never, params: [snapshot] as never });
       await db.close();
     });
 
@@ -174,7 +173,7 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
       const issuerAddress = privateKeyToAddress(issuerKey);
       await send("addKey", [issuerId, issuerAddress]);
       expect(await guard(issuerId, issuerAddress)).toBe("key_inactive");
-      await advance(DELAY);
+      await waitUntil((await registry.keyOf(issuerId, issuerAddress)).validFrom);
       expect(await guard(issuerId, issuerAddress)).toBe("ok");
 
       await send("addKey", [issuerId, rogue]);
@@ -193,7 +192,7 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
       const key = await registry.keyOf(issuerId, rogue);
       expect(key.compromisedAt).toBe(key.validFrom);
 
-      await advance(DELAY * 2n);
+      await waitUntil(key.validFrom + 1n);
       expect(await guard(issuerId, rogue)).toBe("key_inactive");
       expect(await guard(issuerId, issuerAddress)).toBe("ok");
 
@@ -203,6 +202,6 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)(
         "issuer.unexpected_key_added",
         "issuer.key_rejected",
       ]);
-    });
+    }, 30_000);
   },
 );
