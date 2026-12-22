@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Verifikasi dokumen HashDocket</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Verifikasi dokumen</h1>
+      <p class="lead">
+        Periksa apakah dokumen diterbitkan oleh penerbit terdaftar dan tidak berubah sejak
+        diterbitkan. Berkas diperiksa di perangkat Anda dan tidak diunggah ke server.
+      </p>
+      <form id="verify-form" novalidate>
+        <label for="pdf">Berkas PDF dokumen</label>
+        <input id="pdf" name="pdf" type="file" accept="application/pdf" required />
+        <label for="proof">Berkas bukti (.hdproof.json), opsional</label>
+        <input id="proof" name="proof" type="file" accept="application/json,.json" />
+        <p id="doc-id-hint" class="hint" hidden></p>
+        <button id="submit" type="submit">Verifikasi</button>
+      </form>
+      <section id="result" aria-live="polite" aria-atomic="true" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-detail"></p>
+        <dl id="result-facts"></dl>
+        <ul id="result-warnings"></ul>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
