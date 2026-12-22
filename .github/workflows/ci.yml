@@ -42,6 +42,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: cp apps/verifier-web/.env.example apps/verifier-web/.env
+      - run: cp apps/issuer-dashboard/.env.example apps/issuer-dashboard/.env
       - run: pnpm build
       - run: pnpm lint
       - run: pnpm typecheck

@@ -25,6 +25,22 @@ const Schema = z.object({
   BATCH_MAX_DOCUMENTS: z.coerce.number().int().min(1).max(100_000).default(5000),
   WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(1).max(3600).default(15),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
+  ALLOWED_ORIGINS: z
+    .string()
+    .default("")
+    .transform((raw) =>
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+    )
+    .pipe(
+      z.array(
+        z
+          .url({ protocol: /^https?$/ })
+          .refine((u) => new URL(u).origin === u, "expected an origin"),
+      ),
+    ),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")

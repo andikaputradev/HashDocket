@@ -66,6 +66,7 @@ describe.skipIf(url === undefined)("issuer API and pipeline", () => {
         RATE_LIMIT_MAX: 1000,
         TRUST_PROXY: false,
         VERIFY_BASE_URL: "https://verify.example",
+        ALLOWED_ORIGINS: ["https://dashboard.example"],
       },
       store,
       revoker: new Revoker(store, signers, chain),
@@ -109,6 +110,74 @@ describe.skipIf(url === undefined)("issuer API and pipeline", () => {
       payload: { docHash, meta: { docType: "ijazah", issuedOn: "2026-12-20" } },
     });
   }
+
+  it("describes the issuer and lists its documents newest first with paging", async () => {
+    const me = await app.inject({ method: "GET", url: "/v0/issuer", headers: auth(keyB) });
+    expect(me.json()).toEqual({
+      issuerId: issuerIdFromDid(DID_B),
+      did: DID_B,
+      displayName: "Kampus B",
+    });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push(await reserve(keyB));
+    const page1 = await app.inject({
+      method: "GET",
+      url: "/v0/documents?status=reserved&limit=2",
+      headers: auth(keyB),
+    });
+    expect(page1.statusCode).toBe(200);
+    const body1 = page1.json<{ items: { docId: string; status: string }[]; next: string | null }>();
+    expect(body1.items.map((d) => d.docId)).toEqual([ids[2], ids[1]]);
+    expect(body1.next).not.toBeNull();
+    const page2 = await app.inject({
+      method: "GET",
+      url: `/v0/documents?status=reserved&limit=2&before=${encodeURIComponent(body1.next ?? "")}`,
+      headers: auth(keyB),
+    });
+    expect(page2.json<{ items: { docId: string }[] }>().items.map((d) => d.docId)).toEqual([
+      ids[0],
+    ]);
+    const otherIssuer = await app.inject({
+      method: "GET",
+      url: "/v0/documents",
+      headers: auth(keyA),
+    });
+    const seen = otherIssuer.json<{ items: { docId: string }[] }>().items.map((d) => d.docId);
+    expect(seen.some((d) => ids.includes(d))).toBe(false);
+    expect(
+      (await app.inject({ method: "GET", url: "/v0/documents?limit=999", headers: auth(keyB) }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/v0/documents?before=2026-12-22",
+          headers: auth(keyB),
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+
+  it("allows CORS only for configured origins", async () => {
+    const preflight = await app.inject({
+      method: "OPTIONS",
+      url: "/v0/documents",
+      headers: {
+        origin: "https://dashboard.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization",
+      },
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers["access-control-allow-origin"]).toBe("https://dashboard.example");
+    const foreign = await app.inject({
+      method: "GET",
+      url: "/v0/issuer",
+      headers: { ...auth(keyA), origin: "https://evil.example" },
+    });
+    expect(foreign.headers["access-control-allow-origin"]).toBeUndefined();
+  });
 
   it("rejects requests without a valid API key", async () => {
     expect((await app.inject({ method: "POST", url: "/v0/documents" })).statusCode).toBe(401);

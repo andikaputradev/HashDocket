@@ -35,6 +35,15 @@ export interface StoredIssuerBatch {
 
 export type DocStatus = "reserved" | "pending" | "batched" | "anchored" | "revoked";
 
+export interface DocumentSummary {
+  readonly docId: Hex;
+  readonly status: DocStatus;
+  readonly docHash: Hex | null;
+  readonly meta: Record<string, unknown> | null;
+  readonly reservedAt: string;
+  readonly finalizedAt: Date | null;
+}
+
 export interface DocumentRecord {
   readonly docId: Hex;
   readonly issuerId: Hex;
@@ -163,6 +172,42 @@ export class IssuanceStore {
       docHash: row.doc_hash === null ? null : h(row.doc_hash),
       leaf: row.leaf === null ? null : h(row.leaf),
     };
+  }
+
+  async listDocuments(
+    issuerId: Hex,
+    options: { status?: DocStatus; limit: number; before?: { reservedAt: string; docId: Hex } },
+  ): Promise<DocumentSummary[]> {
+    const res = await this.pool.query<{
+      doc_id: Buffer;
+      status: DocStatus;
+      doc_hash: Buffer | null;
+      meta: Record<string, unknown> | null;
+      reserved_at: string;
+      finalized_at: Date | null;
+    }>(
+      `SELECT doc_id, status, doc_hash, meta, finalized_at,
+              to_char(reserved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS reserved_at
+       FROM documents
+       WHERE issuer_id = $1 AND ($2::text IS NULL OR status = $2)
+         AND ($3::timestamptz IS NULL OR (reserved_at, doc_id) < ($3::timestamptz, $4::bytea))
+       ORDER BY reserved_at DESC, doc_id DESC LIMIT $5`,
+      [
+        b(issuerId),
+        options.status ?? null,
+        options.before?.reservedAt ?? null,
+        options.before === undefined ? null : b(options.before.docId),
+        options.limit,
+      ],
+    );
+    return res.rows.map((r) => ({
+      docId: h(r.doc_id),
+      status: r.status,
+      docHash: r.doc_hash === null ? null : h(r.doc_hash),
+      meta: r.meta,
+      reservedAt: r.reserved_at,
+      finalizedAt: r.finalized_at,
+    }));
   }
 
   async proofFor(docId: Hex): Promise<unknown> {

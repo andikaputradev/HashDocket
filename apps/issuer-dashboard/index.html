@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Dashboard penerbit HashDocket</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Lompat ke konten</a>
+    <header>
+      <h1>Dashboard penerbit</h1>
+      <div id="session" hidden>
+        <span id="issuer-name"></span>
+        <button id="logout" type="button" class="secondary">Keluar</button>
+      </div>
+    </header>
+    <main id="content" tabindex="-1">
+      <p id="notice" role="status" aria-live="polite" hidden></p>
+
+      <section id="login-view" aria-labelledby="login-title">
+        <h2 id="login-title">Masuk</h2>
+        <p class="hint">
+          Masukkan API key lembaga Anda. Kunci hanya disimpan di memori tab ini dan hilang saat tab
+          ditutup atau Anda keluar.
+        </p>
+        <form id="login-form" novalidate>
+          <label for="api-key">API key</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" required />
+          <button type="submit">Masuk</button>
+        </form>
+      </section>
+
+      <div id="app-view" hidden>
+        <section aria-labelledby="new-title">
+          <h2 id="new-title">Terbitkan dokumen</h2>
+          <ol class="steps">
+            <li>
+              <p>Pesan nomor dokumen dan tempelkan kode QR ke PDF sebelum ditandatangani.</p>
+              <button id="reserve" type="button">Pesan nomor dokumen</button>
+              <div id="reservation" class="card" hidden>
+                <dl>
+                  <dt>Nomor dokumen</dt>
+                  <dd id="reserved-id"></dd>
+                  <dt>Tautan verifikasi</dt>
+                  <dd id="reserved-url"></dd>
+                </dl>
+                <canvas
+                  id="qr"
+                  width="232"
+                  height="232"
+                  aria-label="Kode QR tautan verifikasi"
+                ></canvas>
+                <button id="download-qr" type="button" class="secondary">Unduh QR (PNG)</button>
+              </div>
+            </li>
+            <li>
+              <p>Setelah PDF ditandatangani secara elektronik, daftarkan berkas final.</p>
+              <form id="finalize-form" novalidate>
+                <label for="final-doc-id">Nomor dokumen</label>
+                <select id="final-doc-id" required></select>
+                <label for="final-pdf">PDF final yang sudah ditandatangani</label>
+                <input id="final-pdf" type="file" accept="application/pdf" required />
+                <label for="final-type">Jenis dokumen</label>
+                <select id="final-type" required></select>
+                <label for="final-date">Tanggal terbit</label>
+                <input id="final-date" type="date" required />
+                <label for="final-lang">Bahasa dokumen</label>
+                <select id="final-lang">
+                  <option value="id">Indonesia</option>
+                  <option value="en">Inggris</option>
+                </select>
+                <p class="hint">
+                  PDF tidak diunggah. Hanya hash SHA-256 yang dihitung di peramban ini yang dikirim.
+                  Jangan mencantumkan data pribadi di metadata.
+                </p>
+                <button id="finalize" type="submit">Daftarkan PDF</button>
+              </form>
+            </li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="docs-title">
+          <h2 id="docs-title">Dokumen</h2>
+          <div class="toolbar">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="">Semua</option>
+            </select>
+            <button id="refresh" type="button" class="secondary">Muat ulang</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <caption class="visually-hidden">
+                Daftar dokumen lembaga
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Nomor dokumen</th>
+                  <th scope="col">Jenis</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Dipesan</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="docs-body"></tbody>
+            </table>
+          </div>
+          <p id="docs-empty" class="hint" hidden>Belum ada dokumen.</p>
+          <button id="load-more" type="button" class="secondary" hidden>Muat lebih banyak</button>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="revoke-dialog" aria-labelledby="revoke-title">
+      <form id="revoke-form" method="dialog">
+        <h2 id="revoke-title">Cabut dokumen</h2>
+        <p>
+          Pencabutan dicatat permanen di blockchain dan tidak dapat dibatalkan. Dokumen
+          <strong id="revoke-doc-id"></strong> akan tampil sebagai dicabut bagi semua verifikator.
+        </p>
+        <label for="revoke-reason">Alasan</label>
+        <select id="revoke-reason" required></select>
+        <div class="actions">
+          <button id="revoke-cancel" type="button" class="secondary">Batal</button>
+          <button id="revoke-confirm" type="submit" class="danger">Cabut permanen</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

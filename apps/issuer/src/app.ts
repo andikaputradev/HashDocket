@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
@@ -37,6 +38,19 @@ const FinalizeSchema = z
   })
   .strict();
 
+const DOC_STATUSES = ["reserved", "pending", "batched", "anchored", "revoked"] as const;
+
+const ListQuerySchema = z
+  .object({
+    status: z.enum(DOC_STATUSES).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    before: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z~[A-Za-z0-9_-]{22}$/)
+      .optional(),
+  })
+  .strict();
+
 const RevokeSchema = z
   .object({ reason: z.union([z.literal(1), z.literal(2), z.literal(3)]) })
   .strict();
@@ -47,6 +61,7 @@ export interface IssuerAppConfig {
   readonly RATE_LIMIT_MAX: number;
   readonly TRUST_PROXY: boolean;
   readonly VERIFY_BASE_URL: string;
+  readonly ALLOWED_ORIGINS: readonly string[];
 }
 
 export interface IssuerAppDeps {
@@ -69,6 +84,12 @@ function parseDocId(raw: string): Hex | null {
   }
 }
 
+function parseCursor(cursor: string): { reservedAt: string; docId: Hex } {
+  const [reservedAt, id] = cursor.split("~");
+  if (reservedAt === undefined || id === undefined) throw new Error("invalid cursor");
+  return { reservedAt, docId: docIdFromBase64Url(id) };
+}
+
 function bearer(request: FastifyRequest): string | null {
   const header = request.headers.authorization;
   if (header === undefined) return null;
@@ -88,6 +109,12 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
+  await app.register(cors, {
+    origin: [...config.ALLOWED_ORIGINS],
+    methods: ["GET", "POST", "PUT"],
+    allowedHeaders: ["authorization", "content-type"],
+    maxAge: 600,
+  });
   await app.register(rateLimit, {
     max: config.RATE_LIMIT_MAX,
     timeWindow: "1m",
@@ -96,7 +123,7 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
 
   app.decorateRequest("issuer", null);
   app.addHook("onRequest", async (request, reply) => {
-    if (request.url === "/healthz") return;
+    if (request.url === "/healthz" || request.method === "OPTIONS") return;
     const key = bearer(request);
     if (key === null || !isWellFormedApiKey(key)) {
       return reply.code(401).send({ error: "unauthorized" });
@@ -121,6 +148,37 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   };
 
   app.get("/healthz", () => ({ status: "ok" }));
+
+  app.get("/v0/issuer", (request) => {
+    const issuer = issuerOf(request);
+    return { issuerId: issuer.issuerId, did: issuer.did, displayName: issuer.displayName };
+  });
+
+  app.get("/v0/documents", async (request, reply) => {
+    const issuer = issuerOf(request);
+    const query = ListQuerySchema.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: "invalid_query" });
+    const items = await store.listDocuments(issuer.issuerId, {
+      limit: query.data.limit,
+      ...(query.data.status === undefined ? {} : { status: query.data.status }),
+      ...(query.data.before === undefined ? {} : { before: parseCursor(query.data.before) }),
+    });
+    const last = items.at(-1);
+    return {
+      items: items.map((d) => ({
+        docId: docIdToBase64Url(d.docId),
+        status: d.status,
+        docHash: d.docHash,
+        meta: d.meta,
+        reservedAt: d.reservedAt,
+        finalizedAt: d.finalizedAt?.toISOString() ?? null,
+      })),
+      next:
+        items.length === query.data.limit && last !== undefined
+          ? `${last.reservedAt}~${docIdToBase64Url(last.docId)}`
+          : null,
+    };
+  });
 
   app.post("/v0/documents", async (request, reply) => {
     const issuer = issuerOf(request);

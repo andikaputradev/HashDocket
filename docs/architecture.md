@@ -4,15 +4,16 @@ HashDocket memisahkan tiga lapis kepercayaan yang diperiksa terpisah oleh verifi
 
 ## Komponen
 
-| Komponen               | Lokasi                     | Peran                                                                                  |
-| ---------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
-| Kontrak registry       | `contracts/src`            | Menyimpan super root, kunci penerbit beserta riwayatnya, dan pencabutan                |
-| Pustaka format bukti   | `packages/proof-format`    | Hashing, Merkle, EIP-712, skema bukti, perakitan batch, dan algoritma verifikasi       |
-| API bukti              | `apps/api`                 | Menyajikan berkas bukti berdasarkan `docId` atau `docHash` dari PostgreSQL             |
-| Layanan penerbitan     | `apps/issuer`              | API penerbit, worker batching dan anchoring, relayer, dan penanda tangan KMS           |
-| Validasi PAdES         | `services/pades-validator` | Memeriksa tanda tangan elektronik PDF dengan DSS terhadap jangkar kepercayaan PSrE     |
-| Verifier web           | `apps/verifier-web`        | Halaman statis yang menghitung SHA-256 di peramban dan membaca rantai lewat kuorum RPC |
-| Spesifikasi dan vektor | `spec`                     | Spesifikasi normatif dan vektor uji yang dipakai test TypeScript dan Solidity          |
+| Komponen               | Lokasi                     | Peran                                                                                         |
+| ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| Kontrak registry       | `contracts/src`            | Menyimpan super root, kunci penerbit beserta riwayatnya, dan pencabutan                       |
+| Pustaka format bukti   | `packages/proof-format`    | Hashing, Merkle, EIP-712, skema bukti, perakitan batch, dan algoritma verifikasi              |
+| API bukti              | `apps/api`                 | Menyajikan berkas bukti berdasarkan `docId` atau `docHash` dari PostgreSQL                    |
+| Layanan penerbitan     | `apps/issuer`              | API penerbit, worker batching dan anchoring, relayer, dan penanda tangan KMS                  |
+| Dashboard penerbit     | `apps/issuer-dashboard`    | Antarmuka staf lembaga untuk memesan nomor, mendaftarkan PDF final, mengunduh bukti, mencabut |
+| Validasi PAdES         | `services/pades-validator` | Memeriksa tanda tangan elektronik PDF dengan DSS terhadap jangkar kepercayaan PSrE            |
+| Verifier web           | `apps/verifier-web`        | Halaman statis yang menghitung SHA-256 di peramban dan membaca rantai lewat kuorum RPC        |
+| Spesifikasi dan vektor | `spec`                     | Spesifikasi normatif dan vektor uji yang dipakai test TypeScript dan Solidity                 |
 
 ## Alur penerbitan
 
@@ -48,6 +49,8 @@ API penerbit (`apps/issuer/src/app.ts`), diautentikasi dengan API key per penerb
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `POST /v0/documents`               | Memesan `docId` acak 16 byte dan URL verifikasi untuk QR sebelum PDF ditandatangani               |
 | `PUT /v0/documents/:docId`         | Mendaftarkan `docHash` PDF final beserta metadata terbatas (`docType`, `issuedOn`, `lang`)        |
+| `GET /v0/issuer`                   | Identitas penerbit pemilik API key (dipakai dashboard)                                            |
+| `GET /v0/documents`                | Daftar dokumen terbaru, filter `status`, halaman berikutnya lewat kursor `before`                 |
 | `GET /v0/documents/:docId`         | Status dokumen (`reserved`, `pending`, `batched`, `anchored`, `revoked`) dan bukti bila sudah ada |
 | `POST /v0/documents/:docId/revoke` | Menandatangani `Revocation` (EIP-712) dengan kunci penerbit dan mengirimkannya lewat relayer      |
 
@@ -67,4 +70,4 @@ Penanda tangan (`apps/issuer/src/signers.ts`) memakai antarmuka `DigestSigner`. 
 
 - Daftar jangkar kepercayaan PSrE untuk produksi. Layanan validasi PAdES sudah tersedia, tetapi sertifikat root resmi harus dipasang operator setelah sidik jarinya diverifikasi.
 - Deploy ke testnet publik. Skrip sudah tersedia, tetapi membutuhkan dana gas dan keputusan jaringan (ADR-003).
-- Dashboard penerbit.
+- Akun staf per orang untuk dashboard. Versi ini masuk dengan API key lembaga; autentikasi per pengguna menunggu keputusan metode (passkey mandiri, SSO lembaga, atau layanan identitas pihak ketiga).

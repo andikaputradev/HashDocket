@@ -142,6 +142,7 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
         RATE_LIMIT_MAX: 1000,
         TRUST_PROXY: false,
         VERIFY_BASE_URL: "https://verify.example",
+        ALLOWED_ORIGINS: [],
       },
       store,
       revoker: new Revoker(store, signers, writer),

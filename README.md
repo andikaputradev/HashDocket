@@ -14,6 +14,7 @@ apps/issuer/            Layanan penerbitan: API penerbit, worker batching dan an
 db/migrations/          Migrasi PostgreSQL bersama (dijalankan oleh apps/api)
 services/pades-validator/ Layanan Java (DSS) untuk validasi tanda tangan PAdES
 apps/verifier-web/      Halaman verifikasi statis (Vite)
+apps/issuer-dashboard/  Dashboard penerbit statis (Vite) di atas API layanan penerbitan
 spec/                   Spesifikasi format bukti v0 dan vektor uji
 docs/                   Arsitektur, ADR, dan catatan keamanan
 ```
@@ -33,6 +34,7 @@ git clone --recurse-submodules https://github.com/andikaputradev/HashDocket.git
 cd HashDocket
 pnpm install --frozen-lockfile
 cp apps/verifier-web/.env.example apps/verifier-web/.env
+cp apps/issuer-dashboard/.env.example apps/issuer-dashboard/.env
 pnpm build
 pnpm lint
 pnpm typecheck
@@ -94,6 +96,14 @@ ANVIL_RPC_URL=http://127.0.0.1:8545 TEST_DATABASE_URL=postgresql://user:pass@loc
 ```
 
 Layanan validasi PAdES: lihat [services/pades-validator](services/pades-validator/README.md). Bila `VITE_PADES_VALIDATOR_URL` diisi, verifier web menampilkan pilihan untuk memeriksa tanda tangan elektronik; PDF hanya dikirim ke layanan itu bila pengguna mencentang pilihan tersebut.
+
+Dashboard penerbit untuk pengembangan (isi `ALLOWED_ORIGINS=http://localhost:5174` di `apps/issuer/.env`):
+
+```bash
+pnpm --filter @hashdocket/issuer-dashboard dev
+```
+
+Dashboard memesan nomor dokumen dan membuat kode QR, menghitung SHA-256 PDF final di peramban lalu hanya mengirim hash dan metadata, menampilkan daftar dokumen beserta statusnya, mengunduh `.hdproof.json`, dan mencabut dokumen setelah konfirmasi. Masuk memakai API key lembaga yang hanya disimpan di memori tab.
 
 Verifier web untuk pengembangan:
 
