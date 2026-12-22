@@ -2,7 +2,7 @@
   "name": "@hashdocket/proof-format",
   "version": "0.1.0",
   "description": "HashDocket proof format v0: hashing, Merkle trees, EIP-712 issuer signatures and proof verification",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": {

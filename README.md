@@ -80,4 +80,4 @@ pnpm --filter @hashdocket/verifier-web dev
 
 ## Lisensi
 
-Belum ditentukan. Sampai pemilik repositori memilih lisensi, seluruh hak cipta dilindungi.
+Dirilis di bawah [Lisensi MIT](LICENSE).
