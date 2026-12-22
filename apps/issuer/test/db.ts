@@ -2,6 +2,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
+import type { AuthConfig } from "../src/auth.js";
+
+export const TEST_AUTH: AuthConfig = {
+  rpId: "dashboard.example",
+  rpName: "HashDocket",
+  origins: ["https://dashboard.example"],
+  dashboardUrl: "https://dashboard.example/",
+  sessionTtlSeconds: 8 * 3600,
+  sessionIdleSeconds: 30 * 60,
+  inviteTtlSeconds: 72 * 3600,
+};
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../../db/migrations");
 

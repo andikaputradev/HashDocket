@@ -14,28 +14,34 @@
     <header>
       <h1>Dashboard penerbit</h1>
       <div id="session" hidden>
-        <span id="issuer-name"></span>
+        <span id="session-name"></span>
         <button id="logout" type="button" class="secondary">Keluar</button>
       </div>
     </header>
     <main id="content" tabindex="-1">
       <p id="notice" role="status" aria-live="polite" hidden></p>
 
-      <section id="login-view" aria-labelledby="login-title">
+      <section id="login-view" aria-labelledby="login-title" hidden>
         <h2 id="login-title">Masuk</h2>
         <p class="hint">
-          Masukkan API key lembaga Anda. Kunci hanya disimpan di memori tab ini dan hilang saat tab
-          ditutup atau Anda keluar.
+          Masuk dengan passkey yang tersimpan di perangkat atau kunci keamanan Anda. Tidak ada kata
+          sandi.
         </p>
-        <form id="login-form" novalidate>
-          <label for="api-key">API key</label>
-          <input id="api-key" type="password" autocomplete="off" spellcheck="false" required />
-          <button type="submit">Masuk</button>
-        </form>
+        <button id="sign-in" type="button">Masuk dengan passkey</button>
+      </section>
+
+      <section id="enroll-view" aria-labelledby="enroll-title" hidden>
+        <h2 id="enroll-title">Aktifkan akun staf</h2>
+        <p id="enroll-text"></p>
+        <p class="hint">
+          Buat passkey di perangkat ini. Passkey dilindungi sidik jari, wajah, atau PIN perangkat
+          dan hanya berlaku untuk dashboard ini.
+        </p>
+        <button id="enroll" type="button">Buat passkey</button>
       </section>
 
       <div id="app-view" hidden>
-        <section aria-labelledby="new-title">
+        <section id="issue-section" aria-labelledby="new-title">
           <h2 id="new-title">Terbitkan dokumen</h2>
           <ol class="steps">
             <li>
@@ -111,6 +117,68 @@
           </div>
           <p id="docs-empty" class="hint" hidden>Belum ada dokumen.</p>
           <button id="load-more" type="button" class="secondary" hidden>Muat lebih banyak</button>
+        </section>
+
+        <section id="staff-section" aria-labelledby="staff-title" hidden>
+          <h2 id="staff-title">Staf</h2>
+          <form id="invite-form" class="inline-form" novalidate>
+            <div>
+              <label for="invite-name">Nama staf</label>
+              <input id="invite-name" type="text" maxlength="120" autocomplete="off" required />
+            </div>
+            <div>
+              <label for="invite-role">Peran</label>
+              <select id="invite-role"></select>
+            </div>
+            <button id="invite" type="submit">Undang</button>
+          </form>
+          <div id="invite-result" class="card" hidden>
+            <p>
+              Kirim tautan ini langsung kepada staf yang bersangkutan. Tautan hanya bisa dipakai
+              sekali dan berlaku sampai <strong id="invite-expires"></strong>.
+            </p>
+            <input id="invite-url" type="text" readonly aria-label="Tautan undangan" />
+            <button id="copy-invite" type="button" class="secondary">Salin tautan</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <caption class="visually-hidden">
+                Daftar staf lembaga
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Nama</th>
+                  <th scope="col">Peran</th>
+                  <th scope="col">Passkey</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="staff-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="audit-section" aria-labelledby="audit-title" hidden>
+          <h2 id="audit-title">Riwayat audit</h2>
+          <p class="hint">Catatan ini hanya bisa ditambah, tidak bisa diubah atau dihapus.</p>
+          <div class="table-wrap">
+            <table>
+              <caption class="visually-hidden">
+                Riwayat tindakan staf
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Waktu</th>
+                  <th scope="col">Pelaku</th>
+                  <th scope="col">Tindakan</th>
+                  <th scope="col">Dokumen</th>
+                </tr>
+              </thead>
+              <tbody id="audit-body"></tbody>
+            </table>
+          </div>
+          <button id="audit-more" type="button" class="secondary" hidden>Muat lebih banyak</button>
         </section>
       </div>
     </main>

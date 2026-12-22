@@ -5,11 +5,13 @@ import { accountFromSigner } from "./accounts.js";
 import { ViemChainWriter } from "./chain.js";
 import type { IssuerConfig } from "./config.js";
 import { SignerFactory } from "./signer-factory.js";
+import { StaffStore } from "./staff-store.js";
 import { IssuanceStore } from "./store.js";
 
 export interface Runtime {
   readonly pool: pg.Pool;
   readonly store: IssuanceStore;
+  readonly staff: StaffStore;
   readonly signers: SignerFactory;
   readonly chain: ViemChainWriter;
 }
@@ -42,7 +44,7 @@ export async function createRuntime(config: IssuerConfig): Promise<Runtime> {
     account,
     confirmations: config.CONFIRMATIONS,
   });
-  return { pool, store, signers, chain };
+  return { pool, store, staff: new StaffStore(pool), signers, chain };
 }
 
 export function registriesOf(config: IssuerConfig) {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AuthConfig } from "./auth.js";
 
 const hex = (bytes: number) => z.string().regex(new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`));
 const address = hex(20);
@@ -41,6 +42,14 @@ const Schema = z.object({
           .refine((u) => new URL(u).origin === u, "expected an origin"),
       ),
     ),
+  WEBAUTHN_RP_ID: z
+    .string()
+    .regex(/^(localhost|([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/, "expected a host name"),
+  WEBAUTHN_RP_NAME: z.string().min(1).max(64).default("HashDocket"),
+  DASHBOARD_URL: z.url({ protocol: /^https?$/ }),
+  SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(480),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
+  INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(72),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")
@@ -74,5 +83,27 @@ export function loadIssuerConfig(env: NodeJS.ProcessEnv = process.env): IssuerCo
       throw new Error("invalid configuration: RELAYER_DEV_PRIVATE_KEY is required for local-dev");
     }
   }
+  const dashboardOrigin = new URL(c.DASHBOARD_URL).origin;
+  if (!c.ALLOWED_ORIGINS.includes(dashboardOrigin)) {
+    throw new Error("invalid configuration: ALLOWED_ORIGINS must include the DASHBOARD_URL origin");
+  }
+  const host = new URL(c.DASHBOARD_URL).hostname;
+  if (host !== c.WEBAUTHN_RP_ID && !host.endsWith(`.${c.WEBAUTHN_RP_ID}`)) {
+    throw new Error(
+      "invalid configuration: WEBAUTHN_RP_ID must be the dashboard host or a parent domain",
+    );
+  }
   return c;
+}
+
+export function authConfigOf(c: IssuerConfig): AuthConfig {
+  return {
+    rpId: c.WEBAUTHN_RP_ID,
+    rpName: c.WEBAUTHN_RP_NAME,
+    origins: c.ALLOWED_ORIGINS,
+    dashboardUrl: c.DASHBOARD_URL,
+    sessionTtlSeconds: c.SESSION_TTL_MINUTES * 60,
+    sessionIdleSeconds: c.SESSION_IDLE_MINUTES * 60,
+    inviteTtlSeconds: c.INVITE_TTL_HOURS * 3600,
+  };
 }

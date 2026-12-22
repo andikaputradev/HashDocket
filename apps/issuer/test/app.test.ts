@@ -17,8 +17,9 @@ import { generateApiKey, hashApiKey } from "../src/keys.js";
 import { IssuancePipeline } from "../src/pipeline.js";
 import { Revoker } from "../src/revoker.js";
 import { SignerFactory } from "../src/signer-factory.js";
+import { StaffStore } from "../src/staff-store.js";
 import { IssuanceStore } from "../src/store.js";
-import { createTestDb, type TestDb } from "./db.js";
+import { TEST_AUTH, createTestDb, type TestDb } from "./db.js";
 import { FakeChain, silentLogger } from "./fakes.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -68,8 +69,10 @@ describe.skipIf(url === undefined)("issuer API and pipeline", () => {
         VERIFY_BASE_URL: "https://verify.example",
         ALLOWED_ORIGINS: ["https://dashboard.example"],
       },
+      auth: TEST_AUTH,
       store,
-      revoker: new Revoker(store, signers, chain),
+      staff: new StaffStore(db.pool),
+      revoker: new Revoker(store, new StaffStore(db.pool), signers, chain),
     });
     pipeline = new IssuancePipeline({
       store,

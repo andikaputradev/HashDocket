@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -10,9 +11,17 @@ import {
   documentLeaf,
   metaHash,
 } from "@hashdocket/proof-format";
+import {
+  registerAuthRoutes,
+  requireTrustedOrigin,
+  resolveSession,
+  type AuthConfig,
+} from "./auth.js";
 import { hashApiKey, isWellFormedApiKey, randomBytes32, randomDocId } from "./keys.js";
+import { HttpError, actorOf, authorize } from "./principal.js";
 import type { Revoker } from "./revoker.js";
-import type { IssuanceStore, IssuerRecord } from "./store.js";
+import type { StaffStore } from "./staff-store.js";
+import type { IssuanceStore } from "./store.js";
 
 export const DOC_TYPES = [
   "ijazah",
@@ -66,15 +75,20 @@ export interface IssuerAppConfig {
 
 export interface IssuerAppDeps {
   readonly config: IssuerAppConfig;
+  readonly auth: AuthConfig;
   readonly store: IssuanceStore;
+  readonly staff: StaffStore;
   readonly revoker: Revoker;
 }
 
-declare module "fastify" {
-  interface FastifyRequest {
-    issuer: IssuerRecord | null;
-  }
-}
+const PUBLIC_ROUTES = new Set([
+  "/healthz",
+  "/v0/auth/register/options",
+  "/v0/auth/register/verify",
+  "/v0/auth/login/options",
+  "/v0/auth/login/verify",
+]);
+const OPTIONAL_AUTH_ROUTES = new Set(["/v0/auth/logout"]);
 
 function parseDocId(raw: string): Hex | null {
   try {
@@ -98,19 +112,28 @@ function bearer(request: FastifyRequest): string | null {
 }
 
 export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstance> {
-  const { config, store, revoker } = deps;
+  const { config, store, staff, revoker } = deps;
   const app = Fastify({
     logger:
       config.NODE_ENV === "test"
         ? false
-        : { level: config.LOG_LEVEL, redact: ["req.headers.authorization"] },
+        : {
+            level: config.LOG_LEVEL,
+            redact: [
+              "req.headers.authorization",
+              "req.headers.cookie",
+              'res.headers["set-cookie"]',
+            ],
+          },
     trustProxy: config.TRUST_PROXY,
     bodyLimit: 16 * 1024,
   });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
+  await app.register(cookie);
   await app.register(cors, {
     origin: [...config.ALLOWED_ORIGINS],
+    credentials: true,
     methods: ["GET", "POST", "PUT"],
     allowedHeaders: ["authorization", "content-type"],
     maxAge: 600,
@@ -121,19 +144,35 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
     keyGenerator: (req) => bearer(req) ?? req.ip,
   });
 
-  app.decorateRequest("issuer", null);
+  app.decorateRequest("principal", null);
   app.addHook("onRequest", async (request, reply) => {
-    if (request.url === "/healthz" || request.method === "OPTIONS") return;
+    const path = request.url.split("?")[0] ?? "";
+    if (request.method === "OPTIONS" || PUBLIC_ROUTES.has(path)) return;
     const key = bearer(request);
-    if (key === null || !isWellFormedApiKey(key)) {
-      return reply.code(401).send({ error: "unauthorized" });
+    if (key !== null) {
+      if (!isWellFormedApiKey(key)) return reply.code(401).send({ error: "unauthorized" });
+      const issuer = await store.issuerByApiKeyHash(hashApiKey(key));
+      if (issuer === null) return reply.code(401).send({ error: "unauthorized" });
+      request.principal = { kind: "api_key", issuer };
+      return;
     }
-    const issuer = await store.issuerByApiKeyHash(hashApiKey(key));
-    if (issuer === null) return reply.code(401).send({ error: "unauthorized" });
-    request.issuer = issuer;
+    const session = await resolveSession(request, { auth: deps.auth, store, staff });
+    if (session !== null) {
+      const issuer = await store.issuerById(session.staff.issuerId);
+      if (issuer?.active === true) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          requireTrustedOrigin(request, deps.auth.origins);
+        }
+        request.principal = { kind: "staff", issuer, staff: session.staff };
+        return;
+      }
+    }
+    if (OPTIONAL_AUTH_ROUTES.has(path)) return;
+    return reply.code(401).send({ error: "unauthorized" });
   });
 
   app.setErrorHandler((error: { statusCode?: number }, request, reply) => {
+    if (error instanceof HttpError) return reply.code(error.statusCode).send({ error: error.code });
     const status = error.statusCode ?? 500;
     if (status >= 500) request.log.error({ err: error }, "request failed");
     return reply.code(status).send({
@@ -141,21 +180,17 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
     });
   });
 
-  const issuerOf = (request: FastifyRequest): IssuerRecord => {
-    if (request.issuer === null)
-      throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
-    return request.issuer;
-  };
+  registerAuthRoutes(app, { auth: deps.auth, store, staff });
 
   app.get("/healthz", () => ({ status: "ok" }));
 
   app.get("/v0/issuer", (request) => {
-    const issuer = issuerOf(request);
+    const { issuer } = authorize(request, "read");
     return { issuerId: issuer.issuerId, did: issuer.did, displayName: issuer.displayName };
   });
 
   app.get("/v0/documents", async (request, reply) => {
-    const issuer = issuerOf(request);
+    const { issuer } = authorize(request, "read");
     const query = ListQuerySchema.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: "invalid_query" });
     const items = await store.listDocuments(issuer.issuerId, {
@@ -181,9 +216,18 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   });
 
   app.post("/v0/documents", async (request, reply) => {
-    const issuer = issuerOf(request);
+    const principal = authorize(request, "issue");
+    const { issuer } = principal;
     const docId = randomDocId();
-    await store.reserveDocument(issuer.issuerId, docId);
+    await store.withTransaction(async (db) => {
+      await store.reserveDocument(issuer.issuerId, docId, db);
+      await staff.audit(db, {
+        issuerId: issuer.issuerId,
+        actor: actorOf(principal),
+        action: "document.reserved",
+        docId,
+      });
+    });
     const id = docIdToBase64Url(docId);
     return reply.code(201).send({
       docId: id,
@@ -192,7 +236,8 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   });
 
   app.put<{ Params: { docId: string } }>("/v0/documents/:docId", async (request, reply) => {
-    const issuer = issuerOf(request);
+    const principal = authorize(request, "issue");
+    const { issuer } = principal;
     const docId = parseDocId(request.params.docId);
     if (docId === null) return reply.code(400).send({ error: "invalid_doc_id" });
     const body = FinalizeSchema.safeParse(request.body);
@@ -207,13 +252,29 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
       salt,
       metaHash: metaHash(meta),
     });
-    const result = await store.finalizeDocument(issuer.issuerId, {
-      docId,
-      docHash,
-      salt,
-      meta,
-      leaf,
-    });
+    let result: Awaited<ReturnType<IssuanceStore["finalizeDocument"]>>;
+    try {
+      result = await store.withTransaction(async (db) => {
+        const r = await store.finalizeDocument(
+          issuer.issuerId,
+          { docId, docHash, salt, meta, leaf },
+          db,
+        );
+        if (r === "finalized") {
+          await staff.audit(db, {
+            issuerId: issuer.issuerId,
+            actor: actorOf(principal),
+            action: "document.finalized",
+            docId,
+            details: { docHash, docType: meta.docType },
+          });
+        }
+        return r;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "23505") throw error;
+      result = "duplicate_hash";
+    }
     switch (result) {
       case "finalized":
         return reply.code(202).send({ docId: request.params.docId, status: "pending" });
@@ -227,7 +288,7 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   });
 
   app.get<{ Params: { docId: string } }>("/v0/documents/:docId", async (request, reply) => {
-    const issuer = issuerOf(request);
+    const { issuer } = authorize(request, "read");
     const docId = parseDocId(request.params.docId);
     if (docId === null) return reply.code(400).send({ error: "invalid_doc_id" });
     const doc = await store.documentFor(issuer.issuerId, docId);
@@ -238,12 +299,17 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
   });
 
   app.post<{ Params: { docId: string } }>("/v0/documents/:docId/revoke", async (request, reply) => {
-    const issuer = issuerOf(request);
+    const principal = authorize(request, "revoke");
     const docId = parseDocId(request.params.docId);
     if (docId === null) return reply.code(400).send({ error: "invalid_doc_id" });
     const body = RevokeSchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: "invalid_body" });
-    const outcome = await revoker.revoke(issuer, docId, body.data.reason);
+    const outcome = await revoker.revoke(
+      principal.issuer,
+      docId,
+      body.data.reason,
+      actorOf(principal),
+    );
     switch (outcome.kind) {
       case "revoked":
         return { docId: request.params.docId, status: "revoked", txHash: outcome.txHash };

@@ -3,6 +3,7 @@ import type { Hex } from "viem";
 import type { ChainWriter } from "./chain.js";
 import type { SignerFactory } from "./signer-factory.js";
 import { toSignatureHex } from "./signers.js";
+import type { AuditActor, StaffStore } from "./staff-store.js";
 import type { IssuanceStore, IssuerRecord } from "./store.js";
 
 export type RevokeOutcome =
@@ -15,11 +16,17 @@ export type RevokeOutcome =
 export class Revoker {
   constructor(
     private readonly store: IssuanceStore,
+    private readonly staff: StaffStore,
     private readonly signers: SignerFactory,
     private readonly chain: ChainWriter,
   ) {}
 
-  async revoke(issuer: IssuerRecord, docId: Hex, reason: 1 | 2 | 3): Promise<RevokeOutcome> {
+  async revoke(
+    issuer: IssuerRecord,
+    docId: Hex,
+    reason: 1 | 2 | 3,
+    actor: AuditActor,
+  ): Promise<RevokeOutcome> {
     const doc = await this.store.documentFor(issuer.issuerId, docId);
     if (doc === null) return { kind: "not_found" };
     if (doc.status === "revoked") return { kind: "already_revoked" };
@@ -35,7 +42,16 @@ export class Revoker {
       toSignatureHex(sig),
     );
     if (!(await this.chain.waitForSuccess(txHash))) return { kind: "reverted", txHash };
-    await this.store.markRevoked(issuer.issuerId, docId, txHash);
+    await this.store.withTransaction(async (db) => {
+      await this.store.markRevoked(issuer.issuerId, docId, txHash, db);
+      await this.staff.audit(db, {
+        issuerId: issuer.issuerId,
+        actor,
+        action: "document.revoked",
+        docId,
+        details: { reason, txHash },
+      });
+    });
     return { kind: "revoked", txHash };
   }
 }

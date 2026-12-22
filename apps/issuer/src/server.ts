@@ -1,5 +1,5 @@
 import { buildIssuerApp } from "./app.js";
-import { loadIssuerConfig } from "./config.js";
+import { authConfigOf, loadIssuerConfig } from "./config.js";
 import { Revoker } from "./revoker.js";
 import { createRuntime } from "./runtime.js";
 
@@ -8,8 +8,10 @@ async function main(): Promise<void> {
   const runtime = await createRuntime(config);
   const app = await buildIssuerApp({
     config,
+    auth: authConfigOf(config),
     store: runtime.store,
-    revoker: new Revoker(runtime.store, runtime.signers, runtime.chain),
+    staff: runtime.staff,
+    revoker: new Revoker(runtime.store, runtime.staff, runtime.signers, runtime.chain),
   });
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "shutting down");

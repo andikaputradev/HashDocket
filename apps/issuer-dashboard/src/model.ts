@@ -1,4 +1,4 @@
-import type { DocStatus, DocType, RevokeReason } from "./api";
+import type { DocStatus, DocType, RevokeReason, StaffRole } from "./api";
 import { ApiError } from "./api";
 
 export const STATUS_LABELS: Readonly<Record<DocStatus, string>> = {
@@ -24,8 +24,37 @@ export const REVOKE_REASONS: Readonly<Record<RevokeReason, string>> = {
   3: "Diterbitkan karena kekeliruan",
 };
 
+export const ROLE_LABELS: Readonly<Record<StaffRole, string>> = {
+  admin: "Admin",
+  operator: "Operator",
+  viewer: "Pemeriksa",
+};
+
+export const ACTION_LABELS: Readonly<Record<string, string>> = {
+  "document.reserved": "Memesan nomor dokumen",
+  "document.finalized": "Mendaftarkan PDF final",
+  "document.revoked": "Mencabut dokumen",
+  "staff.invited": "Mengundang staf",
+  "staff.deactivated": "Menonaktifkan staf",
+  "staff.passkey_registered": "Mendaftarkan passkey",
+  "staff.login": "Masuk",
+  "staff.logout": "Keluar",
+};
+
+export function actorText(kind: "staff" | "api_key" | "cli", name: string | null): string {
+  if (kind === "staff") return name ?? "Staf";
+  return kind === "api_key" ? "Integrasi API key" : "Operator server (CLI)";
+}
+
 const ERROR_TEXT: Readonly<Record<string, string>> = {
-  unauthorized: "API key tidak dikenali atau sudah tidak aktif.",
+  unauthorized: "Sesi Anda sudah berakhir. Silakan masuk lagi.",
+  forbidden: "Peran Anda tidak mengizinkan tindakan ini.",
+  origin_not_allowed: "Permintaan ditolak karena asal halaman tidak diizinkan.",
+  passkey_cancelled: "Passkey dibatalkan atau tidak tersedia di perangkat ini.",
+  passkey_rejected: "Passkey tidak dikenali atau akun staf sudah dinonaktifkan.",
+  challenge_invalid: "Permintaan masuk sudah kedaluwarsa. Silakan coba lagi.",
+  invite_not_found: "Undangan tidak berlaku, sudah dipakai, atau kedaluwarsa.",
+  cannot_deactivate_self: "Anda tidak dapat menonaktifkan akun sendiri.",
   network_error: "Layanan penerbitan tidak dapat dihubungi.",
   rate_limited: "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
   duplicate_document: "PDF dengan hash yang sama sudah pernah didaftarkan.",

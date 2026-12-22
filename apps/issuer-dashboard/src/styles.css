@@ -270,3 +270,31 @@ dialog form {
   justify-content: flex-end;
   gap: 0.75rem;
 }
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+.inline-form > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.inline-form button {
+  margin-top: 0;
+}
+input[type="text"] {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem;
+  font: inherit;
+  background: var(--bg);
+  color: var(--fg);
+  min-width: 16rem;
+}
+#invite-url {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}

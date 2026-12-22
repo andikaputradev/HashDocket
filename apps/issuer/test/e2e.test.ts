@@ -24,8 +24,9 @@ import { IssuancePipeline } from "../src/pipeline.js";
 import { Revoker } from "../src/revoker.js";
 import { SignerFactory } from "../src/signer-factory.js";
 import { LocalKeySigner } from "../src/signers.js";
+import { StaffStore } from "../src/staff-store.js";
 import { IssuanceStore } from "../src/store.js";
-import { createTestDb, type TestDb } from "./db.js";
+import { TEST_AUTH, createTestDb, type TestDb } from "./db.js";
 import { silentLogger } from "./fakes.js";
 
 const dbUrl = process.env.TEST_DATABASE_URL;
@@ -144,8 +145,10 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
         VERIFY_BASE_URL: "https://verify.example",
         ALLOWED_ORIGINS: [],
       },
+      auth: TEST_AUTH,
       store,
-      revoker: new Revoker(store, signers, writer),
+      staff: new StaffStore(db.pool),
+      revoker: new Revoker(store, new StaffStore(db.pool), signers, writer),
     });
     pipeline = new IssuancePipeline({
       store,

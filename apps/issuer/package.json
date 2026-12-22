@@ -10,15 +10,18 @@
     "test": "vitest run",
     "start:api": "node dist/server.js",
     "start:worker": "node dist/worker-main.js",
-    "issuer:create": "node dist/cli.js create-issuer"
+    "issuer:create": "node dist/cli.js create-issuer",
+    "staff:create": "node dist/cli.js create-staff"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1195.0",
+    "@fastify/cookie": "11.1.6",
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
     "@fastify/rate-limit": "11.3.1",
     "@hashdocket/proof-format": "workspace:*",
     "@noble/curves": "1.9.1",
+    "@simplewebauthn/server": "14.2.1",
     "fastify": "5.12.10",
     "pg": "8.23.1",
     "viem": "2.58.15",

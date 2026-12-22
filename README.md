@@ -87,7 +87,13 @@ pnpm --filter @hashdocket/issuer start:api
 pnpm --filter @hashdocket/issuer start:worker
 ```
 
-Perintah `issuer:create` mencetak API key satu kali; yang disimpan hanya hash SHA-256-nya. Pendaftaran penerbit dan kuncinya di `IssuerRegistry` dilakukan pemegang `GOVERNOR_ROLE` (`registerIssuer`, lalu `addKey` dengan alamat kunci KMS penerbit).
+Perintah `issuer:create` mencetak API key satu kali; yang disimpan hanya hash SHA-256-nya. API key ditujukan untuk integrasi sistem; staf memakai dashboard dengan passkey. Admin pertama dibuat dari server:
+
+```bash
+pnpm --filter @hashdocket/issuer staff:create -- --did did:web:kampus.example --name "Admin Kampus" --role admin --dashboard-url https://dashboard.kampus.example/
+```
+
+Perintah ini mencetak tautan undangan sekali pakai. Penerima membuka tautan itu, membuat passkey, lalu dapat mengundang staf lain dari dashboard. Pendaftaran penerbit dan kuncinya di `IssuerRegistry` dilakukan pemegang `GOVERNOR_ROLE` (`registerIssuer`, lalu `addKey` dengan alamat kunci KMS penerbit).
 
 Test ujung ke ujung (anvil, kontrak, PostgreSQL, API, worker, verifikasi, pencabutan) berjalan bila `ANVIL_RPC_URL` dan `TEST_DATABASE_URL` diisi:
 
@@ -103,7 +109,7 @@ Dashboard penerbit untuk pengembangan (isi `ALLOWED_ORIGINS=http://localhost:517
 pnpm --filter @hashdocket/issuer-dashboard dev
 ```
 
-Dashboard memesan nomor dokumen dan membuat kode QR, menghitung SHA-256 PDF final di peramban lalu hanya mengirim hash dan metadata, menampilkan daftar dokumen beserta statusnya, mengunduh `.hdproof.json`, dan mencabut dokumen setelah konfirmasi. Masuk memakai API key lembaga yang hanya disimpan di memori tab.
+Dashboard memesan nomor dokumen dan membuat kode QR, menghitung SHA-256 PDF final di peramban lalu hanya mengirim hash dan metadata, menampilkan daftar dokumen beserta statusnya, mengunduh `.hdproof.json`, mencabut dokumen setelah konfirmasi, mengelola staf, dan menampilkan riwayat audit. Staf masuk dengan passkey (WebAuthn) dengan peran admin, operator, atau pemeriksa.
 
 Verifier web untuk pengembangan:
 

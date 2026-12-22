@@ -26,7 +26,8 @@ Slither 0.11.6 dijalankan lokal pada 22 Desember 2026 dan menemukan 7 hasil dari
 - API key penerbit dibangkitkan dengan 32 bita acak, ditampilkan sekali, dan disimpan sebagai SHA-256. Header `Authorization` disensor dari log.
 - Kunci penerbit dan relayer produksi berada di AWS KMS (`ECC_SECG_P256K1`); penanda tangan lokal ditolak saat `NODE_ENV=production`. Repositori tidak memuat kunci apa pun; kunci di test diturunkan dari string uji atau dibangkitkan acak saat test berjalan.
 - Metadata dokumen dibatasi daftar izin (`docType`, `issuedOn`, `lang`) karena berkas bukti dapat dibaca siapa pun yang memegang `docId`.
-- Dashboard menyimpan API key hanya di memori tab, tidak di `localStorage`, dan kembali ke halaman masuk bila API menjawab 401. CORS layanan penerbitan hanya untuk origin di `ALLOWED_ORIGINS`. Satu API key dipakai bersama staf lembaga; risiko ini tetap ada sampai autentikasi per pengguna tersedia.
+- Staf masuk dengan passkey; dashboard tidak memegang API key. Sesi memakai cookie `HttpOnly`, `Secure`, `SameSite=Strict` ditambah pemeriksaan `Origin` untuk permintaan yang mengubah data. CORS layanan penerbitan hanya untuk origin di `ALLOWED_ORIGINS`.
+- Trigger append-only pada `audit_log` mencegah perubahan lewat aplikasi, tetapi pemilik basis data masih dapat menonaktifkannya. Untuk bukti yang lebih kuat, salin log audit secara berkala ke penyimpanan WORM atau jangkarkan hash-nya.
 - Verifier web hanya mengirim PDF ke layanan validasi PAdES bila pengguna mencentang pilihan itu, dan mengabaikan laporan yang `docHash`-nya berbeda dari hash lokal. Layanan validasi membatasi ukuran badan, jumlah validasi paralel, dan tidak mencatat isi PDF atau nama penanda tangan.
 - Jangkar kepercayaan PAdES dipasang operator; layanan menolak sertifikat non-CA sebagai jangkar.
 

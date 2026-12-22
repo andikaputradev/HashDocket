@@ -66,8 +66,24 @@ Worker (`apps/issuer/src/pipeline.ts`) berjalan sebagai satu instans aktif lewat
 
 Penanda tangan (`apps/issuer/src/signers.ts`) memakai antarmuka `DigestSigner`. `AwsKmsSigner` memakai kunci `ECC_SECG_P256K1` di AWS KMS, mengubah tanda tangan DER menjadi low-s, dan mencari recovery bit dengan mencocokkan kunci publik. `LocalKeySigner` hanya untuk pengembangan dan menolak berjalan saat `NODE_ENV=production`. Akun relayer viem dibentuk dari penanda tangan yang sama (`accountFromSigner`), sehingga kunci privat relayer produksi tidak pernah keluar dari KMS.
 
+## Akun staf, passkey, dan audit
+
+Staf lembaga masuk ke dashboard dengan passkey (WebAuthn) yang diverifikasi di layanan penerbitan memakai `@simplewebauthn/server`. Data login tetap di PostgreSQL milik operator (`db/migrations/003_staff.sql`).
+
+| Peran     | Membaca dokumen | Memesan dan mendaftarkan PDF | Mencabut | Mengelola staf dan membaca audit |
+| --------- | --------------- | ---------------------------- | -------- | -------------------------------- |
+| admin     | ya              | ya                           | ya       | ya                               |
+| operator  | ya              | ya                           | tidak    | tidak                            |
+| pemeriksa | ya              | tidak                        | tidak    | tidak                            |
+| API key   | ya              | ya                           | ya       | tidak                            |
+
+- Pendaftaran hanya lewat undangan sekali pakai (token 32 bita, disimpan sebagai SHA-256, berlaku `INVITE_TTL_HOURS`). Admin pertama dibuat dengan `staff:create`, admin berikutnya dari dashboard.
+- Passkey wajib discoverable dan wajib verifikasi pengguna (`userVerification: required`). Challenge disimpan di basis data, berlaku lima menit, dan dihapus saat dipakai sehingga tidak bisa diputar ulang. Penghitung tanda tangan yang mundur ditolak.
+- Sesi berupa cookie `hd_session` (`HttpOnly`, `Secure`, `SameSite=Strict`) dengan batas mutlak `SESSION_TTL_MINUTES` dan batas diam `SESSION_IDLE_MINUTES`. Permintaan yang mengubah data dengan sesi wajib membawa header `Origin` dari `ALLOWED_ORIGINS`. Dashboard dan API harus satu site.
+- Menonaktifkan staf menghapus sesinya dan membatalkan undangannya; passkey staf nonaktif ditolak.
+- `audit_log` mencatat pelaku (staf, API key, atau CLI) untuk pemesanan, pendaftaran PDF, pencabutan, undangan, penonaktifan, pendaftaran passkey, masuk, dan keluar, dalam transaksi yang sama dengan tindakannya. Trigger menolak `UPDATE`, `DELETE`, dan `TRUNCATE` pada tabel itu.
+
 ## Belum termasuk
 
 - Daftar jangkar kepercayaan PSrE untuk produksi. Layanan validasi PAdES sudah tersedia, tetapi sertifikat root resmi harus dipasang operator setelah sidik jarinya diverifikasi.
 - Deploy ke testnet publik. Skrip sudah tersedia, tetapi membutuhkan dana gas dan keputusan jaringan (ADR-003).
-- Akun staf per orang untuk dashboard. Versi ini masuk dengan API key lembaga; autentikasi per pengguna menunggu keputusan metode (passkey mandiri, SSO lembaga, atau layanan identitas pihak ketiga).

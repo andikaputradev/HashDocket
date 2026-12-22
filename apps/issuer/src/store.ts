@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import type { Queryable } from "./staff-store.js";
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
 import { issuerIdFromDid, type Proof } from "@hashdocket/proof-format";
 
@@ -117,8 +118,8 @@ export class IssuanceStore {
     return row === undefined ? null : toIssuer(row);
   }
 
-  async reserveDocument(issuerId: Hex, docId: Hex): Promise<void> {
-    await this.pool.query(
+  async reserveDocument(issuerId: Hex, docId: Hex, db: Queryable = this.pool): Promise<void> {
+    await db.query(
       "INSERT INTO documents (doc_id, issuer_id, status) VALUES ($1, $2, 'reserved')",
       [b(docId), b(issuerId)],
     );
@@ -127,29 +128,33 @@ export class IssuanceStore {
   async finalizeDocument(
     issuerId: Hex,
     doc: PendingDoc,
+    db: Queryable = this.pool,
   ): Promise<"finalized" | "not_found" | "not_reserved" | "duplicate_hash"> {
-    try {
-      const res = await this.pool.query<{ status: DocStatus }>(
-        `UPDATE documents SET status = 'pending', doc_hash = $3, salt = $4, meta = $5, leaf = $6,
-           finalized_at = now()
-         WHERE doc_id = $1 AND issuer_id = $2 AND status = 'reserved'
-         RETURNING status`,
-        [
-          b(doc.docId),
-          b(issuerId),
-          b(doc.docHash),
-          b(doc.salt),
-          JSON.stringify(doc.meta),
-          b(doc.leaf),
-        ],
-      );
-      if (res.rowCount === 1) return "finalized";
-    } catch (error) {
-      if ((error as { code?: string }).code === "23505") return "duplicate_hash";
-      throw error;
-    }
-    const existing = await this.documentFor(issuerId, doc.docId);
-    return existing === null ? "not_found" : "not_reserved";
+    const dup = await db.query(
+      "SELECT 1 FROM documents WHERE issuer_id = $1 AND doc_hash = $2 AND doc_id <> $3",
+      [b(issuerId), b(doc.docHash), b(doc.docId)],
+    );
+    if (dup.rowCount !== null && dup.rowCount > 0) return "duplicate_hash";
+    const res = await db.query<{ status: DocStatus }>(
+      `UPDATE documents SET status = 'pending', doc_hash = $3, salt = $4, meta = $5, leaf = $6,
+         finalized_at = now()
+       WHERE doc_id = $1 AND issuer_id = $2 AND status = 'reserved'
+       RETURNING status`,
+      [
+        b(doc.docId),
+        b(issuerId),
+        b(doc.docHash),
+        b(doc.salt),
+        JSON.stringify(doc.meta),
+        b(doc.leaf),
+      ],
+    );
+    if (res.rowCount === 1) return "finalized";
+    const existing = await db.query(
+      "SELECT 1 FROM documents WHERE doc_id = $1 AND issuer_id = $2",
+      [b(doc.docId), b(issuerId)],
+    );
+    return existing.rowCount === 1 ? "not_reserved" : "not_found";
   }
 
   async documentFor(issuerId: Hex, docId: Hex): Promise<DocumentRecord | null> {
@@ -471,8 +476,13 @@ export class IssuanceStore {
     );
   }
 
-  async markRevoked(issuerId: Hex, docId: Hex, txHash: Hex): Promise<void> {
-    await this.pool.query(
+  async markRevoked(
+    issuerId: Hex,
+    docId: Hex,
+    txHash: Hex,
+    db: Queryable = this.pool,
+  ): Promise<void> {
+    await db.query(
       "UPDATE documents SET status = 'revoked', revocation_tx = $3 WHERE doc_id = $1 AND issuer_id = $2",
       [b(docId), b(issuerId), b(txHash)],
     );
