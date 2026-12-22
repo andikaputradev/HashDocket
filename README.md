@@ -2,7 +2,7 @@
 
 Platform verifikasi keaslian dokumen (ijazah, sertifikat, kontrak, invoice, dan surat resmi) yang menggabungkan tanda tangan elektronik tersertifikasi dari PSrE Indonesia dengan jangkar Merkle root di blockchain L2 EVM. Dokumen dan data pribadi tidak pernah disimpan di blockchain.
 
-Status: fondasi Fase 0. Kontrak belum diaudit dan belum di-deploy ke jaringan mana pun.
+Status: Fase 0. Kontrak belum diaudit dan belum di-deploy ke jaringan publik mana pun; baru diuji pada jaringan lokal anvil.
 
 ## Struktur repositori
 
@@ -10,6 +10,8 @@ Status: fondasi Fase 0. Kontrak belum diaudit dan belum di-deploy ke jaringan ma
 contracts/              Foundry: AnchorRegistry, IssuerRegistry, RevocationRegistry
 packages/proof-format/  Pustaka TypeScript: hashing, Merkle, EIP-712, skema dan verifikasi bukti
 apps/api/               API Fastify untuk menyajikan berkas bukti dari PostgreSQL
+apps/issuer/            Layanan penerbitan: API penerbit, worker batching dan anchoring, relayer, KMS
+db/migrations/          Migrasi PostgreSQL bersama (dijalankan oleh apps/api)
 apps/verifier-web/      Halaman verifikasi statis (Vite)
 spec/                   Spesifikasi format bukti v0 dan vektor uji
 docs/                   Arsitektur, ADR, dan catatan keamanan
@@ -59,6 +61,34 @@ set -a && . apps/api/.env && set +a
 pnpm --filter @hashdocket/api build
 pnpm --filter @hashdocket/api migrate
 pnpm --filter @hashdocket/api start
+```
+
+Deploy kontrak ke anvil lokal (tanpa biaya; hanya chain id 31337 yang diterima):
+
+```bash
+anvil &
+contracts/script/deploy-local.sh
+```
+
+Alamat hasil deploy ditulis ke `contracts/deployments/31337.json` (diabaikan git). Skrip `contracts/script/deploy-testnet.sh` hanya menerima Base Sepolia, Arbitrum Sepolia, dan Sepolia, memakai keystore Foundry (`--account`), dan tidak pernah membaca kunci dari repositori. Deploy ke testnet publik membutuhkan dana gas dan belum dilakukan.
+
+Layanan penerbitan:
+
+```bash
+cp apps/issuer/.env.example apps/issuer/.env
+set -a && . apps/issuer/.env && set +a
+pnpm --filter @hashdocket/issuer build
+pnpm --filter @hashdocket/issuer issuer:create -- --did did:web:kampus.example --name "Kampus" --signer aws-kms --signer-ref alias/kampus-issuer
+pnpm --filter @hashdocket/issuer start:api
+pnpm --filter @hashdocket/issuer start:worker
+```
+
+Perintah `issuer:create` mencetak API key satu kali; yang disimpan hanya hash SHA-256-nya. Pendaftaran penerbit dan kuncinya di `IssuerRegistry` dilakukan pemegang `GOVERNOR_ROLE` (`registerIssuer`, lalu `addKey` dengan alamat kunci KMS penerbit).
+
+Test ujung ke ujung (anvil, kontrak, PostgreSQL, API, worker, verifikasi, pencabutan) berjalan bila `ANVIL_RPC_URL` dan `TEST_DATABASE_URL` diisi:
+
+```bash
+ANVIL_RPC_URL=http://127.0.0.1:8545 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/hashdocket_test pnpm --filter @hashdocket/issuer test
 ```
 
 Verifier web untuk pengembangan:

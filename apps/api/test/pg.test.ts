@@ -18,7 +18,7 @@ describe.skipIf(url === undefined)("PgProofRepository", () => {
     pool = new pg.Pool({ connectionString: url, max: 2 });
     await pool.query("DROP TABLE IF EXISTS proofs");
     await pool.query(
-      readFileSync(resolve(import.meta.dirname, "../migrations/001_proofs.sql"), "utf8"),
+      readFileSync(resolve(import.meta.dirname, "../../../db/migrations/001_proofs.sql"), "utf8"),
     );
     repo = new PgProofRepository(pool);
   });

@@ -9,6 +9,7 @@ HashDocket memisahkan tiga lapis kepercayaan yang diperiksa terpisah oleh verifi
 | Kontrak registry       | `contracts/src`         | Menyimpan super root, kunci penerbit beserta riwayatnya, dan pencabutan                |
 | Pustaka format bukti   | `packages/proof-format` | Hashing, Merkle, EIP-712, skema bukti, perakitan batch, dan algoritma verifikasi       |
 | API bukti              | `apps/api`              | Menyajikan berkas bukti berdasarkan `docId` atau `docHash` dari PostgreSQL             |
+| Layanan penerbitan     | `apps/issuer`           | API penerbit, worker batching dan anchoring, relayer, dan penanda tangan KMS           |
 | Verifier web           | `apps/verifier-web`     | Halaman statis yang menghitung SHA-256 di peramban dan membaca rantai lewat kuorum RPC |
 | Spesifikasi dan vektor | `spec`                  | Spesifikasi normatif dan vektor uji yang dipakai test TypeScript dan Solidity          |
 
@@ -38,9 +39,31 @@ HashDocket memisahkan tiga lapis kepercayaan yang diperiksa terpisah oleh verifi
 | `AnchorRegistry`     | `PAUSER_ROLE`   | Multisig respons insiden                    |
 | `RevocationRegistry` | `GUARDIAN_ROLE` | Multisig respons insiden                    |
 
-## Belum termasuk di fondasi ini
+## Layanan penerbitan
 
-- Layanan penerbitan dan worker batching yang memanggil KMS dan relayer. Pustaka `proof-format` sudah menyediakan fungsi pembentuk batch dan bukti untuk layanan tersebut.
+API penerbit (`apps/issuer/src/app.ts`), diautentikasi dengan API key per penerbit (hanya hash SHA-256 yang disimpan):
+
+| Metode dan jalur                   | Fungsi                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `POST /v0/documents`               | Memesan `docId` acak 16 byte dan URL verifikasi untuk QR sebelum PDF ditandatangani               |
+| `PUT /v0/documents/:docId`         | Mendaftarkan `docHash` PDF final beserta metadata terbatas (`docType`, `issuedOn`, `lang`)        |
+| `GET /v0/documents/:docId`         | Status dokumen (`reserved`, `pending`, `batched`, `anchored`, `revoked`) dan bukti bila sudah ada |
+| `POST /v0/documents/:docId/revoke` | Menandatangani `Revocation` (EIP-712) dengan kunci penerbit dan mengirimkannya lewat relayer      |
+
+Metadata dibatasi daftar izin dan menolak kolom lain, karena berkas bukti bersifat publik bagi siapa pun yang memegang `docId`.
+
+Worker (`apps/issuer/src/pipeline.ts`) berjalan sebagai satu instans aktif lewat advisory lock PostgreSQL:
+
+1. Menyegel batch per penerbit bila dokumen tertua sudah menunggu `BATCH_WINDOW_SECONDS` atau jumlahnya mencapai `BATCH_MAX_DOCUMENTS`. Dokumen dikunci dengan `FOR UPDATE SKIP LOCKED`, `batchSeq` diambil dari baris penerbit, dan `IssuerBatch` ditandatangani kunci penerbit.
+2. Menggabungkan batch yang belum dijangkar menjadi super batch dan mencatatnya berstatus `built` sebelum transaksi dikirim.
+3. Sebelum mengirim, worker memeriksa `batchIdOf(superRoot)` di rantai sehingga jangkar yang sudah ada tidak dikirim dua kali setelah crash. Hash transaksi dicatat (`submitted`), lalu receipt ditunggu sesuai `CONFIRMATIONS`.
+4. Transaksi yang revert dicoba ulang sampai lima kali sebelum super batch ditandai `failed`.
+5. Setelah terkonfirmasi, super batch dibangun ulang dari basis data dan harus menghasilkan root yang sama; bukti dirakit dan disimpan ke tabel `proofs` dalam satu transaksi.
+
+Penanda tangan (`apps/issuer/src/signers.ts`) memakai antarmuka `DigestSigner`. `AwsKmsSigner` memakai kunci `ECC_SECG_P256K1` di AWS KMS, mengubah tanda tangan DER menjadi low-s, dan mencari recovery bit dengan mencocokkan kunci publik. `LocalKeySigner` hanya untuk pengembangan dan menolak berjalan saat `NODE_ENV=production`. Akun relayer viem dibentuk dari penanda tangan yang sama (`accountFromSigner`), sehingga kunci privat relayer produksi tidak pernah keluar dari KMS.
+
+## Belum termasuk
+
 - Validasi PAdES. Verifier web saat ini menghasilkan `ANCHOR_VALID`, artinya integritas dan penerbit terverifikasi tetapi tanda tangan elektronik belum diperiksa. Rencananya, validasi PAdES dijalankan oleh layanan Java berbasis pustaka DSS.
-- Skrip deployment. Kontrak belum di-deploy ke jaringan mana pun.
+- Deploy ke testnet publik. Skrip sudah tersedia, tetapi membutuhkan dana gas dan keputusan jaringan (ADR-003).
 - Dashboard penerbit.

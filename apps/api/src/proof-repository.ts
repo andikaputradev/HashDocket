@@ -36,7 +36,7 @@ export class PgProofRepository implements ProofRepository {
     const valid = parseProof(proof);
     await this.pool.query(
       `INSERT INTO proofs (doc_id, doc_hash, issuer_id, proof) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (doc_id) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [
         Buffer.from(hexToBytes(valid.doc.docId)),
         Buffer.from(hexToBytes(valid.doc.docHash)),

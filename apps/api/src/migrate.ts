@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import pg from "pg";
 import { loadConfig } from "./config.js";
 
-const MIGRATIONS_DIR = resolve(import.meta.dirname, "../migrations");
+const MIGRATIONS_DIR = resolve(import.meta.dirname, "../../../db/migrations");
 
 async function migrate(): Promise<void> {
   const config = loadConfig();

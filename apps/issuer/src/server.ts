@@ -1,0 +1,30 @@
+import { buildIssuerApp } from "./app.js";
+import { loadIssuerConfig } from "./config.js";
+import { Revoker } from "./revoker.js";
+import { createRuntime } from "./runtime.js";
+
+async function main(): Promise<void> {
+  const config = loadIssuerConfig();
+  const runtime = await createRuntime(config);
+  const app = await buildIssuerApp({
+    config,
+    store: runtime.store,
+    revoker: new Revoker(runtime.store, runtime.signers, runtime.chain),
+  });
+  const shutdown = async (signal: string) => {
+    app.log.info({ signal }, "shutting down");
+    await app.close();
+    await runtime.pool.end();
+    process.exit(0);
+  };
+  process.once("SIGTERM", () => void shutdown("SIGTERM"));
+  process.once("SIGINT", () => void shutdown("SIGINT"));
+  await app.listen({ host: config.HOST, port: config.PORT });
+}
+
+main().catch((error: unknown) => {
+  process.stderr.write(
+    `startup failed: ${error instanceof Error ? error.message : String(error)}\n`,
+  );
+  process.exit(1);
+});

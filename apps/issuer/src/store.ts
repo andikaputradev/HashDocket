@@ -1,0 +1,444 @@
+import type { Pool, PoolClient } from "pg";
+import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
+import { issuerIdFromDid, type Proof } from "@hashdocket/proof-format";
+
+export type SignerKind = "aws-kms" | "local-dev";
+
+export interface IssuerRecord {
+  readonly issuerId: Hex;
+  readonly did: string;
+  readonly displayName: string;
+  readonly signerKind: SignerKind;
+  readonly signerRef: string;
+  readonly active: boolean;
+}
+
+export interface PendingDoc {
+  readonly docId: Hex;
+  readonly docHash: Hex;
+  readonly salt: Hex;
+  readonly meta: Record<string, unknown>;
+  readonly leaf: Hex;
+}
+
+export interface StoredIssuerBatch {
+  readonly id: bigint;
+  readonly issuerId: Hex;
+  readonly did: string;
+  readonly batchSeq: bigint;
+  readonly issuedAt: bigint;
+  readonly issuerRoot: Hex;
+  readonly leafCount: number;
+  readonly signer: Address;
+  readonly signature: Hex;
+}
+
+export type DocStatus = "reserved" | "pending" | "batched" | "anchored" | "revoked";
+
+export interface DocumentRecord {
+  readonly docId: Hex;
+  readonly issuerId: Hex;
+  readonly status: DocStatus;
+  readonly docHash: Hex | null;
+  readonly leaf: Hex | null;
+}
+
+const b = (h: Hex): Buffer => Buffer.from(hexToBytes(h));
+const h = (buf: Buffer): Hex => bytesToHex(new Uint8Array(buf));
+
+interface IssuerRow {
+  issuer_id: Buffer;
+  did: string;
+  display_name: string;
+  signer_kind: SignerKind;
+  signer_ref: string;
+  active: boolean;
+}
+
+function toIssuer(row: IssuerRow): IssuerRecord {
+  return {
+    issuerId: h(row.issuer_id),
+    did: row.did,
+    displayName: row.display_name,
+    signerKind: row.signer_kind,
+    signerRef: row.signer_ref,
+    active: row.active,
+  };
+}
+
+export class IssuanceStore {
+  constructor(readonly pool: Pool) {}
+
+  async createIssuer(input: {
+    issuerId: Hex;
+    did: string;
+    displayName: string;
+    signerKind: SignerKind;
+    signerRef: string;
+    apiKeyHash: Hex;
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO issuers (issuer_id, did, display_name, signer_kind, signer_ref, api_key_hash)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        b(input.issuerId),
+        input.did,
+        input.displayName,
+        input.signerKind,
+        input.signerRef,
+        b(input.apiKeyHash),
+      ],
+    );
+  }
+
+  async issuerByApiKeyHash(hash: Hex): Promise<IssuerRecord | null> {
+    const res = await this.pool.query<IssuerRow>(
+      "SELECT * FROM issuers WHERE api_key_hash = $1 AND active",
+      [b(hash)],
+    );
+    const row = res.rows[0];
+    return row === undefined ? null : toIssuer(row);
+  }
+
+  async issuerById(issuerId: Hex): Promise<IssuerRecord | null> {
+    const res = await this.pool.query<IssuerRow>("SELECT * FROM issuers WHERE issuer_id = $1", [
+      b(issuerId),
+    ]);
+    const row = res.rows[0];
+    return row === undefined ? null : toIssuer(row);
+  }
+
+  async reserveDocument(issuerId: Hex, docId: Hex): Promise<void> {
+    await this.pool.query(
+      "INSERT INTO documents (doc_id, issuer_id, status) VALUES ($1, $2, 'reserved')",
+      [b(docId), b(issuerId)],
+    );
+  }
+
+  async finalizeDocument(
+    issuerId: Hex,
+    doc: PendingDoc,
+  ): Promise<"finalized" | "not_found" | "not_reserved" | "duplicate_hash"> {
+    try {
+      const res = await this.pool.query<{ status: DocStatus }>(
+        `UPDATE documents SET status = 'pending', doc_hash = $3, salt = $4, meta = $5, leaf = $6,
+           finalized_at = now()
+         WHERE doc_id = $1 AND issuer_id = $2 AND status = 'reserved'
+         RETURNING status`,
+        [
+          b(doc.docId),
+          b(issuerId),
+          b(doc.docHash),
+          b(doc.salt),
+          JSON.stringify(doc.meta),
+          b(doc.leaf),
+        ],
+      );
+      if (res.rowCount === 1) return "finalized";
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") return "duplicate_hash";
+      throw error;
+    }
+    const existing = await this.documentFor(issuerId, doc.docId);
+    return existing === null ? "not_found" : "not_reserved";
+  }
+
+  async documentFor(issuerId: Hex, docId: Hex): Promise<DocumentRecord | null> {
+    const res = await this.pool.query<{
+      doc_id: Buffer;
+      issuer_id: Buffer;
+      status: DocStatus;
+      doc_hash: Buffer | null;
+      leaf: Buffer | null;
+    }>(
+      "SELECT doc_id, issuer_id, status, doc_hash, leaf FROM documents WHERE doc_id = $1 AND issuer_id = $2",
+      [b(docId), b(issuerId)],
+    );
+    const row = res.rows[0];
+    if (row === undefined) return null;
+    return {
+      docId: h(row.doc_id),
+      issuerId: h(row.issuer_id),
+      status: row.status,
+      docHash: row.doc_hash === null ? null : h(row.doc_hash),
+      leaf: row.leaf === null ? null : h(row.leaf),
+    };
+  }
+
+  async proofFor(docId: Hex): Promise<unknown> {
+    const res = await this.pool.query<{ proof: unknown }>(
+      "SELECT proof FROM proofs WHERE doc_id = $1",
+      [b(docId)],
+    );
+    return res.rows[0]?.proof ?? null;
+  }
+
+  async issuersDueForBatch(windowSeconds: number, maxDocs: number): Promise<Hex[]> {
+    const res = await this.pool.query<{ issuer_id: Buffer }>(
+      `SELECT issuer_id FROM documents WHERE status = 'pending'
+       GROUP BY issuer_id
+       HAVING min(finalized_at) <= now() - make_interval(secs => $1) OR count(*) >= $2`,
+      [windowSeconds, maxDocs],
+    );
+    return res.rows.map((r) => h(r.issuer_id));
+  }
+
+  async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async lockPendingDocs(client: PoolClient, issuerId: Hex, limit: number): Promise<PendingDoc[]> {
+    const res = await client.query<{
+      doc_id: Buffer;
+      doc_hash: Buffer;
+      salt: Buffer;
+      meta: Record<string, unknown>;
+      leaf: Buffer;
+    }>(
+      `SELECT doc_id, doc_hash, salt, meta, leaf FROM documents
+       WHERE issuer_id = $1 AND status = 'pending'
+       ORDER BY finalized_at LIMIT $2 FOR UPDATE SKIP LOCKED`,
+      [b(issuerId), limit],
+    );
+    return res.rows.map((r) => ({
+      docId: h(r.doc_id),
+      docHash: h(r.doc_hash),
+      salt: h(r.salt),
+      meta: r.meta,
+      leaf: h(r.leaf),
+    }));
+  }
+
+  async takeBatchSeq(client: PoolClient, issuerId: Hex): Promise<bigint> {
+    const res = await client.query<{ seq: string }>(
+      `UPDATE issuers SET next_batch_seq = next_batch_seq + 1 WHERE issuer_id = $1
+       RETURNING next_batch_seq - 1 AS seq`,
+      [b(issuerId)],
+    );
+    const seq = res.rows[0]?.seq;
+    if (seq === undefined) throw new Error("issuer not found");
+    return BigInt(seq);
+  }
+
+  async insertIssuerBatch(
+    client: PoolClient,
+    batch: Omit<StoredIssuerBatch, "id" | "did">,
+    docIds: readonly Hex[],
+  ): Promise<bigint> {
+    const res = await client.query<{ id: string }>(
+      `INSERT INTO issuer_batches (issuer_id, batch_seq, issued_at, issuer_root, leaf_count, signer, signature)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        b(batch.issuerId),
+        batch.batchSeq.toString(),
+        batch.issuedAt.toString(),
+        b(batch.issuerRoot),
+        batch.leafCount,
+        b(batch.signer),
+        b(batch.signature),
+      ],
+    );
+    const id = res.rows[0]?.id;
+    if (id === undefined) throw new Error("issuer batch insert failed");
+    await client.query(
+      `UPDATE documents SET status = 'batched', issuer_batch_id = $1 WHERE doc_id = ANY($2::bytea[])`,
+      [id, docIds.map(b)],
+    );
+    return BigInt(id);
+  }
+
+  async unanchoredBatches(client: PoolClient, limit: number): Promise<StoredIssuerBatch[]> {
+    const res = await client.query<{
+      id: string;
+      issuer_id: Buffer;
+      did: string;
+      batch_seq: string;
+      issued_at: string;
+      issuer_root: Buffer;
+      leaf_count: number;
+      signer: Buffer;
+      signature: Buffer;
+    }>(
+      `SELECT ib.id, ib.issuer_id, i.did, ib.batch_seq, ib.issued_at, ib.issuer_root, ib.leaf_count,
+              ib.signer, ib.signature
+       FROM issuer_batches ib JOIN issuers i USING (issuer_id)
+       WHERE ib.super_batch_id IS NULL ORDER BY ib.id LIMIT $1 FOR UPDATE OF ib SKIP LOCKED`,
+      [limit],
+    );
+    return res.rows.map((r) => ({
+      id: BigInt(r.id),
+      issuerId: h(r.issuer_id),
+      did: r.did,
+      batchSeq: BigInt(r.batch_seq),
+      issuedAt: BigInt(r.issued_at),
+      issuerRoot: h(r.issuer_root),
+      leafCount: r.leaf_count,
+      signer: h(r.signer),
+      signature: h(r.signature),
+    }));
+  }
+
+  async batchDocuments(client: PoolClient, issuerBatchId: bigint): Promise<PendingDoc[]> {
+    const res = await client.query<{
+      doc_id: Buffer;
+      doc_hash: Buffer;
+      salt: Buffer;
+      meta: Record<string, unknown>;
+      leaf: Buffer;
+    }>("SELECT doc_id, doc_hash, salt, meta, leaf FROM documents WHERE issuer_batch_id = $1", [
+      issuerBatchId.toString(),
+    ]);
+    return res.rows.map((r) => ({
+      docId: h(r.doc_id),
+      docHash: h(r.doc_hash),
+      salt: h(r.salt),
+      meta: r.meta,
+      leaf: h(r.leaf),
+    }));
+  }
+
+  async insertSuperBatch(
+    client: PoolClient,
+    superRoot: Hex,
+    caip2: string,
+    contract: Address,
+    issuerBatchIds: readonly bigint[],
+  ): Promise<bigint> {
+    const res = await client.query<{ id: string }>(
+      `INSERT INTO super_batches (super_root, caip2, contract, status) VALUES ($1, $2, $3, 'built')
+       RETURNING id`,
+      [b(superRoot), caip2, b(contract)],
+    );
+    const id = res.rows[0]?.id;
+    if (id === undefined) throw new Error("super batch insert failed");
+    await client.query(
+      "UPDATE issuer_batches SET super_batch_id = $1 WHERE id = ANY($2::bigint[])",
+      [id, issuerBatchIds.map((x) => x.toString())],
+    );
+    return BigInt(id);
+  }
+
+  async openSuperBatches(): Promise<
+    { id: bigint; superRoot: Hex; status: "built" | "submitted"; txHash: Hex | null }[]
+  > {
+    const res = await this.pool.query<{
+      id: string;
+      super_root: Buffer;
+      status: "built" | "submitted";
+      tx_hash: Buffer | null;
+    }>(
+      "SELECT id, super_root, status, tx_hash FROM super_batches WHERE status IN ('built', 'submitted') ORDER BY id",
+    );
+    return res.rows.map((r) => ({
+      id: BigInt(r.id),
+      superRoot: h(r.super_root),
+      status: r.status,
+      txHash: r.tx_hash === null ? null : h(r.tx_hash),
+    }));
+  }
+
+  async markSubmitted(id: bigint, txHash: Hex): Promise<void> {
+    await this.pool.query(
+      "UPDATE super_batches SET status = 'submitted', tx_hash = $2, updated_at = now() WHERE id = $1",
+      [id.toString(), b(txHash)],
+    );
+  }
+
+  async markReverted(id: bigint, error: string, maxAttempts: number): Promise<"retry" | "failed"> {
+    const res = await this.pool.query<{ status: "built" | "failed" }>(
+      `UPDATE super_batches SET attempts = attempts + 1, tx_hash = NULL, error = $2, updated_at = now(),
+         status = CASE WHEN attempts + 1 >= $3 THEN 'failed' ELSE 'built' END
+       WHERE id = $1 RETURNING status`,
+      [id.toString(), error.slice(0, 500), maxAttempts],
+    );
+    return res.rows[0]?.status === "built" ? "retry" : "failed";
+  }
+
+  async superBatchMembers(client: PoolClient, superBatchId: bigint): Promise<StoredIssuerBatch[]> {
+    const res = await client.query<{ id: string }>(
+      "SELECT id FROM issuer_batches WHERE super_batch_id = $1 ORDER BY id FOR UPDATE",
+      [superBatchId.toString()],
+    );
+    const ids = res.rows.map((r) => r.id);
+    const full = await client.query<{
+      id: string;
+      issuer_id: Buffer;
+      did: string;
+      batch_seq: string;
+      issued_at: string;
+      issuer_root: Buffer;
+      leaf_count: number;
+      signer: Buffer;
+      signature: Buffer;
+    }>(
+      `SELECT ib.id, ib.issuer_id, i.did, ib.batch_seq, ib.issued_at, ib.issuer_root, ib.leaf_count,
+              ib.signer, ib.signature
+       FROM issuer_batches ib JOIN issuers i USING (issuer_id) WHERE ib.id = ANY($1::bigint[]) ORDER BY ib.id`,
+      [ids],
+    );
+    return full.rows.map((r) => ({
+      id: BigInt(r.id),
+      issuerId: h(r.issuer_id),
+      did: r.did,
+      batchSeq: BigInt(r.batch_seq),
+      issuedAt: BigInt(r.issued_at),
+      issuerRoot: h(r.issuer_root),
+      leafCount: r.leaf_count,
+      signer: h(r.signer),
+      signature: h(r.signature),
+    }));
+  }
+
+  async confirmSuperBatch(
+    client: PoolClient,
+    superBatchId: bigint,
+    onchainBatchId: bigint,
+    blockNumber: bigint,
+    proofs: readonly Proof[],
+  ): Promise<void> {
+    for (const proof of proofs) {
+      await client.query(
+        `INSERT INTO proofs (doc_id, doc_hash, issuer_id, proof) VALUES ($1, $2, $3, $4)
+         ON CONFLICT DO NOTHING`,
+        [b(proof.doc.docId), b(proof.doc.docHash), b(proofIssuerId(proof)), JSON.stringify(proof)],
+      );
+    }
+    await client.query(
+      `UPDATE documents SET status = 'anchored' WHERE issuer_batch_id IN
+         (SELECT id FROM issuer_batches WHERE super_batch_id = $1) AND status = 'batched'`,
+      [superBatchId.toString()],
+    );
+    await client.query(
+      `UPDATE super_batches SET status = 'confirmed', onchain_batch_id = $2, block_number = $3,
+         updated_at = now() WHERE id = $1`,
+      [superBatchId.toString(), onchainBatchId.toString(), blockNumber.toString()],
+    );
+  }
+
+  async markRevoked(issuerId: Hex, docId: Hex, txHash: Hex): Promise<void> {
+    await this.pool.query(
+      "UPDATE documents SET status = 'revoked', revocation_tx = $3 WHERE doc_id = $1 AND issuer_id = $2",
+      [b(docId), b(issuerId), b(txHash)],
+    );
+  }
+
+  async tryAdvisoryLock(client: PoolClient, key: number): Promise<boolean> {
+    const res = await client.query<{ ok: boolean }>("SELECT pg_try_advisory_lock($1) AS ok", [key]);
+    return res.rows[0]?.ok === true;
+  }
+}
+
+function proofIssuerId(proof: Proof): Hex {
+  return issuerIdFromDid(proof.issuer.did);
+}
