@@ -1,5 +1,6 @@
 import { buildIssuerApp } from "./app.js";
 import { authConfigOf, loadIssuerConfig } from "./config.js";
+import { ViemChainReader } from "@hashdocket/proof-format";
 import { Revoker } from "./revoker.js";
 import { createRuntime } from "./runtime.js";
 
@@ -12,6 +13,10 @@ async function main(): Promise<void> {
     store: runtime.store,
     staff: runtime.staff,
     revoker: new Revoker(runtime.store, runtime.staff, runtime.signers, runtime.chain),
+    reader: new ViemChainReader({
+      endpoints: { [`eip155:${String(config.CHAIN_ID)}`]: [config.CHAIN_RPC_URL] },
+      minAgreement: 1,
+    }),
   });
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "shutting down");

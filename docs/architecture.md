@@ -82,6 +82,13 @@ Staf lembaga masuk ke dashboard dengan passkey (WebAuthn) yang diverifikasi di l
 - Sesi berupa cookie `hd_session` (`HttpOnly`, `Secure`, `SameSite=Strict`) dengan batas mutlak `SESSION_TTL_MINUTES` dan batas diam `SESSION_IDLE_MINUTES`. Permintaan yang mengubah data dengan sesi wajib membawa header `Origin` dari `ALLOWED_ORIGINS`. Dashboard dan API harus satu site.
 - Menonaktifkan staf menghapus sesinya dan membatalkan undangannya; passkey staf nonaktif ditolak.
 - `audit_log` mencatat pelaku (staf, API key, atau CLI) untuk pemesanan, pendaftaran PDF, pencabutan, undangan, penonaktifan, pendaftaran passkey, masuk, dan keluar, dalam transaksi yang sama dengan tindakannya. Trigger menolak `UPDATE`, `DELETE`, dan `TRUNCATE` pada tabel itu.
+- Setiap entri `audit_log` baru terhubung ke entri sebelumnya lewat `prev_hash` dan `row_hash` (SHA-256 atas payload kanonik). Trigger `audit_log_chain_check` menolak entri yang nomor urut, tautan, hash, atau payload-nya tidak cocok; aplikasi menulis entri satu per satu per penerbit dengan advisory lock (`db/migrations/004_audit_chain.sql`).
+- Worker membuat checkpoint kepala rantai setiap `AUDIT_CHECKPOINT_MINUTES` dan memasukkan leaf-nya ke super batch berikutnya, sehingga penulisan ulang riwayat oleh pemilik basis data terdeteksi lewat `GET /v0/audit/verify` sebagai `head_mismatch`.
+- Endpoint masuk dan pendaftaran passkey dibatasi `AUTH_RATE_LIMIT_MAX` permintaan per menit per alamat IP, terpisah dari batas umum `RATE_LIMIT_MAX`.
+
+## Penjaga kunci penerbit
+
+Sebelum menyegel batch, worker membaca `IssuerRegistry` dan hanya menandatangani bila penerbit Active dan kunci penandatangannya Active pada waktu itu. Bila RPC tidak dapat dihubungi, batch tidak disegel (fail closed). Pergantian kunci memakai `issuer:set-signer`, yang menolak kunci yang belum Active on-chain. Prosedur lengkap ada di [runbook kunci dan peran](operations/key-management.md).
 
 ## Belum termasuk
 

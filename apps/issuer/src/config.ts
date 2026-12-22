@@ -26,6 +26,7 @@ const Schema = z.object({
   BATCH_MAX_DOCUMENTS: z.coerce.number().int().min(1).max(100_000).default(5000),
   WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(1).max(3600).default(15),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
   ALLOWED_ORIGINS: z
     .string()
     .default("")
@@ -50,6 +51,7 @@ const Schema = z.object({
   SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(480),
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(72),
+  AUDIT_CHECKPOINT_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")
@@ -105,5 +107,6 @@ export function authConfigOf(c: IssuerConfig): AuthConfig {
     sessionTtlSeconds: c.SESSION_TTL_MINUTES * 60,
     sessionIdleSeconds: c.SESSION_IDLE_MINUTES * 60,
     inviteTtlSeconds: c.INVITE_TTL_HOURS * 3600,
+    authRateLimitMax: c.AUTH_RATE_LIMIT_MAX,
   };
 }

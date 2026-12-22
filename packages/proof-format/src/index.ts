@@ -7,3 +7,4 @@ export * from "./batch.js";
 export * from "./verify.js";
 export * from "./docid.js";
 export * from "./viem-reader.js";
+export * from "./audit.js";

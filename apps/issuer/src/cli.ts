@@ -1,6 +1,9 @@
 import { parseArgs } from "node:util";
 import pg from "pg";
-import { issuerIdFromDid } from "@hashdocket/proof-format";
+import { isAddress } from "viem";
+import { ViemChainReader, issuerIdFromDid } from "@hashdocket/proof-format";
+import { chainKeyGuard } from "./key-guard.js";
+import { SignerFactory } from "./signer-factory.js";
 import { hashToken, newToken } from "./auth.js";
 import { generateApiKey, hashApiKey } from "./keys.js";
 import { STAFF_ROLES, StaffStore, type StaffRole } from "./staff-store.js";
@@ -10,7 +13,9 @@ const USAGE = `usage:
   hashdocket-issuer create-issuer --did <did> --name <display name> \\
     --signer aws-kms|local-dev --signer-ref <kms key id | ENV_VAR_NAME>
   hashdocket-issuer create-staff --did <issuer did> --name <staff name> --role admin|operator|viewer \\
-    --dashboard-url <dashboard url> [--invite-hours <1..168>]`;
+    --dashboard-url <dashboard url> [--invite-hours <1..168>]
+  hashdocket-issuer set-signer --did <issuer did> --signer aws-kms|local-dev --signer-ref <ref> \\
+    --rpc-url <url> --chain-id <id> --issuer-registry <address>`;
 
 const DID = /^did:[a-z0-9]+:[A-Za-z0-9.%:_-]{1,500}$/;
 
@@ -135,10 +140,86 @@ async function createStaff(args: string[]): Promise<void> {
   }
 }
 
+async function setSigner(args: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      did: { type: "string" },
+      signer: { type: "string" },
+      "signer-ref": { type: "string" },
+      "rpc-url": { type: "string" },
+      "chain-id": { type: "string" },
+      "issuer-registry": { type: "string" },
+    },
+    strict: true,
+  });
+  const { did, signer } = values;
+  const signerRef = values["signer-ref"];
+  const rpcUrl = values["rpc-url"];
+  const chainId = Number(values["chain-id"]);
+  const registryAddress = values["issuer-registry"];
+  if (
+    did === undefined ||
+    signer === undefined ||
+    signerRef === undefined ||
+    rpcUrl === undefined ||
+    registryAddress === undefined ||
+    !Number.isInteger(chainId) ||
+    chainId < 1
+  ) {
+    throw new Error(USAGE);
+  }
+  if (!DID.test(did)) throw new Error("invalid DID");
+  if (signer !== "aws-kms" && signer !== "local-dev")
+    throw new Error("signer must be aws-kms or local-dev");
+  if (!isAddress(registryAddress)) throw new Error("invalid issuer registry address");
+  const nodeEnv = process.env.NODE_ENV ?? "development";
+  const factory = new SignerFactory({
+    nodeEnv,
+    env: process.env,
+    ...(process.env.AWS_REGION === undefined ? {} : { awsRegion: process.env.AWS_REGION }),
+  });
+  const address = await factory.get(signer, signerRef).getAddress();
+  const issuerId = issuerIdFromDid(did);
+  const caip2 = `eip155:${String(chainId)}`;
+  const guard = chainKeyGuard(
+    new ViemChainReader({ endpoints: { [caip2]: [rpcUrl] }, minAgreement: 1 }),
+    { caip2, issuerRegistry: registryAddress, revocationRegistry: registryAddress },
+    () => BigInt(Math.floor(Date.now() / 1000)),
+  );
+  const verdict = await guard(issuerId, address);
+  if (verdict !== "ok") {
+    throw new Error(
+      `refusing to switch: on-chain check for ${address} answered ${verdict}; run addKey first`,
+    );
+  }
+  const pool = new pg.Pool({ connectionString: databaseUrl(), max: 1 });
+  try {
+    const store = new IssuanceStore(pool);
+    const staff = new StaffStore(pool);
+    await store.withTransaction(async (db) => {
+      if (!(await store.updateSigner(db, issuerId, signer, signerRef)))
+        throw new Error("issuer not found");
+      await staff.audit(db, {
+        issuerId,
+        actor: { kind: "cli" },
+        action: "issuer.signer_changed",
+        details: { signer: address, kind: signer },
+      });
+    });
+    process.stdout.write(
+      `${JSON.stringify({ issuerId, signer: address, kind: signer }, null, 2)}\n`,
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "create-issuer") return createIssuer(rest);
   if (command === "create-staff") return createStaff(rest);
+  if (command === "set-signer") return setSigner(rest);
   throw new Error(USAGE);
 }
 

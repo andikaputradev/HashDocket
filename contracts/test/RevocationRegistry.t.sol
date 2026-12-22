@@ -101,6 +101,15 @@ contract RevocationRegistryTest is BaseTest {
         revocations.revokeByGuardian(ISSUER, keccak256("x"), 4);
     }
 
+    function test_RevertWhen_GuardianReasonInvalid() public {
+        vm.startPrank(guardian);
+        vm.expectRevert(abi.encodeWithSelector(RevocationRegistry.InvalidReason.selector, 0));
+        revocations.revokeByGuardian(ISSUER, LEAF, 0);
+        vm.expectRevert(abi.encodeWithSelector(RevocationRegistry.InvalidReason.selector, 5));
+        revocations.revokeByGuardian(ISSUER, LEAF, 5);
+        vm.stopPrank();
+    }
+
     function test_RevertWhen_ZeroLeaf() public {
         vm.prank(guardian);
         vm.expectRevert(RevocationRegistry.ZeroLeaf.selector);

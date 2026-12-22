@@ -398,4 +398,47 @@ describe.skipIf(url === undefined)("passkey sign-in, roles and audit trail", () 
     expect((await call("POST", "/v0/auth/logout", { cookie })).statusCode).toBe(204);
     expect((await call("GET", "/v0/auth/me", { cookie })).statusCode).toBe(401);
   });
+  it("throttles sign-in attempts per client address more tightly than the rest of the API", async () => {
+    const limited = await buildIssuerApp({
+      config: {
+        NODE_ENV: "test",
+        LOG_LEVEL: "silent",
+        RATE_LIMIT_MAX: 10_000,
+        TRUST_PROXY: false,
+        VERIFY_BASE_URL: "https://verify.example",
+        ALLOWED_ORIGINS: [ORIGIN],
+      },
+      auth: { ...TEST_AUTH, authRateLimitMax: 3 },
+      store: new IssuanceStore(db.pool),
+      staff: staffStore,
+      revoker: new Revoker(
+        new IssuanceStore(db.pool),
+        staffStore,
+        new SignerFactory({ nodeEnv: "test", env: {} }),
+        new FakeChain(),
+      ),
+    });
+    try {
+      const attempt = (remoteAddress: string) =>
+        limited.inject({
+          method: "POST",
+          url: "/v0/auth/login/options",
+          headers: { origin: ORIGIN },
+          remoteAddress,
+          payload: {},
+        });
+      const codes: number[] = [];
+      for (let i = 0; i < 4; i += 1) codes.push((await attempt("198.51.100.7")).statusCode);
+      expect(codes).toEqual([200, 200, 200, 429]);
+      expect((await attempt("198.51.100.8")).statusCode).toBe(200);
+      const health = await limited.inject({
+        method: "GET",
+        url: "/healthz",
+        remoteAddress: "198.51.100.7",
+      });
+      expect(health.statusCode).toBe(200);
+    } finally {
+      await limited.close();
+    }
+  });
 });

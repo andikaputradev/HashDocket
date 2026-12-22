@@ -17,6 +17,9 @@ import {
 import { privateKeyToAddress } from "viem/accounts";
 import { ViemChainReader, issuerIdFromDid, verifyDocument } from "@hashdocket/proof-format";
 import { accountFromSigner } from "../src/accounts.js";
+import { verifyIssuerAudit } from "../src/audit-verify.js";
+import { chainKeyGuard } from "../src/key-guard.js";
+import { documentLeaf, metaHash } from "@hashdocket/proof-format";
 import { buildIssuerApp } from "../src/app.js";
 import { ViemChainWriter } from "../src/chain.js";
 import { generateApiKey, hashApiKey, randomBytes32 } from "../src/keys.js";
@@ -54,6 +57,8 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
   let db: TestDb;
   let app: FastifyInstance;
   let pipeline: IssuancePipeline;
+  let issuanceStore: IssuanceStore;
+  let staffStore: StaffStore;
   let reader: ViemChainReader;
   const apiKey = generateApiKey();
   const did = `did:web:e2e-${randomBytes32().slice(2, 14)}.example`;
@@ -117,8 +122,14 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
       expect(receipt.status).toBe("success");
     }
 
+    reader = new ViemChainReader({
+      endpoints: { "eip155:31337": [rpcUrl ?? ""] },
+      minAgreement: 1,
+    });
     db = await createTestDb(dbUrl ?? "");
     const store = new IssuanceStore(db.pool);
+    issuanceStore = store;
+    staffStore = new StaffStore(db.pool);
     await store.createIssuer({
       issuerId,
       did,
@@ -163,6 +174,16 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
       ],
       batchWindowSeconds: 0,
       batchMaxDocuments: 1000,
+      auditCheckpointSeconds: 0,
+      keyGuard: chainKeyGuard(
+        reader,
+        {
+          caip2: "eip155:31337",
+          issuerRegistry: deployment.issuerRegistry,
+          revocationRegistry: deployment.revocationRegistry,
+        },
+        () => BigInt(Math.floor(Date.now() / 1000)),
+      ),
       now: () => BigInt(Math.floor(Date.now() / 1000)),
       log: silentLogger,
     });
@@ -193,6 +214,12 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
     }
     const result = await pipeline.runOnce();
     expect(result).toEqual({ sealed: 1, built: true, confirmed: 1 });
+
+    const audit = await verifyIssuerAudit(staffStore, issuanceStore, issuerIdFromDid(did), reader);
+    expect(audit.ok).toBe(true);
+    expect(audit.chain).toMatchObject({ ok: true, length: 6 });
+    expect(audit.checkpoints).toHaveLength(1);
+    expect(audit.checkpoints[0]).toMatchObject({ seq: 6, status: "anchored" });
 
     for (const d of docs) {
       const res = await app.inject({
@@ -258,5 +285,32 @@ describe.skipIf(dbUrl === undefined || rpcUrl === undefined)("end to end on a lo
       reader,
     );
     expect(stillValid.code).toBe("ANCHOR_VALID");
+  });
+
+  it("refuses to seal a batch for an issuer whose key is not active on chain", async () => {
+    const rogueDid = `did:web:rogue-${randomBytes32().slice(2, 12)}.example`;
+    const rogueId = issuerIdFromDid(rogueDid);
+    await issuanceStore.createIssuer({
+      issuerId: rogueId,
+      did: rogueDid,
+      displayName: "Tidak terdaftar",
+      signerKind: "local-dev",
+      signerRef: "HD_E2E_ISSUER_KEY",
+      apiKeyHash: hashApiKey(generateApiKey()),
+    });
+    const docId: Hex = `0x${randomBytes32().slice(2, 34)}`;
+    const docHash = randomBytes32();
+    const salt = randomBytes32();
+    const meta = { docType: "surat", issuedOn: "2026-12-22", lang: "id" };
+    await issuanceStore.reserveDocument(rogueId, docId);
+    await issuanceStore.finalizeDocument(rogueId, {
+      docId,
+      docHash,
+      salt,
+      meta,
+      leaf: documentLeaf({ issuerId: rogueId, docId, docHash, salt, metaHash: metaHash(meta) }),
+    });
+    expect(await pipeline.sealIssuer(rogueId)).toBeNull();
+    expect((await issuanceStore.documentFor(rogueId, docId))?.status).toBe("pending");
   });
 });

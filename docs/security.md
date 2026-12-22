@@ -27,16 +27,34 @@ Slither 0.11.6 dijalankan lokal pada 22 Desember 2026 dan menemukan 7 hasil dari
 - Kunci penerbit dan relayer produksi berada di AWS KMS (`ECC_SECG_P256K1`); penanda tangan lokal ditolak saat `NODE_ENV=production`. Repositori tidak memuat kunci apa pun; kunci di test diturunkan dari string uji atau dibangkitkan acak saat test berjalan.
 - Metadata dokumen dibatasi daftar izin (`docType`, `issuedOn`, `lang`) karena berkas bukti dapat dibaca siapa pun yang memegang `docId`.
 - Staf masuk dengan passkey; dashboard tidak memegang API key. Sesi memakai cookie `HttpOnly`, `Secure`, `SameSite=Strict` ditambah pemeriksaan `Origin` untuk permintaan yang mengubah data. CORS layanan penerbitan hanya untuk origin di `ALLOWED_ORIGINS`.
-- Trigger append-only pada `audit_log` mencegah perubahan lewat aplikasi, tetapi pemilik basis data masih dapat menonaktifkannya. Untuk bukti yang lebih kuat, salin log audit secara berkala ke penyimpanan WORM atau jangkarkan hash-nya.
+- Trigger append-only pada `audit_log` mencegah perubahan lewat aplikasi. Pemilik basis data masih dapat menonaktifkannya, sehingga setiap entri dirangkai dengan hash SHA-256 dan kepala rantai dijangkarkan berkala ke `AnchorRegistry`. Penulisan ulang riwayat yang sudah dijangkarkan terdeteksi sebagai `head_mismatch` oleh `GET /v0/audit/verify`; entri setelah checkpoint terakhir belum terlindungi sampai checkpoint berikutnya.
+- Worker tidak menyegel batch bila penerbit atau kuncinya tidak Active on-chain, atau bila RPC tidak dapat dihubungi. `issuer:set-signer` menolak kunci yang belum Active.
+- Endpoint masuk dan pendaftaran passkey dibatasi 20 permintaan per menit per alamat IP secara bawaan (`AUTH_RATE_LIMIT_MAX`). Bila layanan berada di belakang proxy, `TRUST_PROXY` wajib diatur agar alamat klien terbaca benar.
+- CodeQL (`security-extended`) menganalisis TypeScript, Java, dan workflow GitHub Actions pada setiap push, pull request, dan mingguan.
 - Verifier web hanya mengirim PDF ke layanan validasi PAdES bila pengguna mencentang pilihan itu, dan mengabaikan laporan yang `docHash`-nya berbeda dari hash lokal. Layanan validasi membatasi ukuran badan, jumlah validasi paralel, dan tidak mencatat isi PDF atau nama penanda tangan.
 - Jangkar kepercayaan PAdES dipasang operator; layanan menolak sertifikat non-CA sebagai jangkar.
 
 ## Sebelum mainnet
 
-- Audit smart contract oleh pihak independen.
-- Uji penetrasi API dan verifier web.
-- Penetapan pemegang peran dan prosedur rotasi kunci.
-- Pengujian kompatibilitas biaya gas di L2 terpilih.
+Status per 22 Desember 2026. Butir bertanda pihak luar tidak dapat diselesaikan di dalam repositori.
+
+| Butir                                                  | Status                   | Catatan                                                                                    |
+| ------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------ |
+| Rantai hash log audit dan penjangkaran berkala         | Selesai                  | `db/migrations/004_audit_chain.sql`, `GET /v0/audit/verify`                                |
+| Penjaga kunci on-chain sebelum menyegel batch          | Selesai                  | Fail closed bila RPC tidak tersedia                                                        |
+| Rotasi kunci penerbit yang aman                        | Selesai                  | `issuer:set-signer` dan [runbook](operations/key-management.md)                            |
+| Batas laju khusus endpoint masuk                       | Selesai                  | `AUTH_RATE_LIMIT_MAX`                                                                      |
+| Analisis statis kode aplikasi                          | Selesai                  | CodeQL di CI, Slither untuk kontrak                                                        |
+| Paket audit kontrak (scope, invarian, model ancaman)   | Selesai                  | [docs/audit](audit/README.md); cakupan uji kontrak 100% cabang                             |
+| Scope uji penetrasi                                    | Selesai                  | [docs/operations/pentest-scope.md](operations/pentest-scope.md)                            |
+| Audit smart contract independen                        | Butuh pihak luar         | Auditor dipilih dan dibayar pemilik proyek; temuan harus diperbaiki dan diverifikasi ulang |
+| Uji penetrasi API, dashboard, dan verifier             | Butuh pihak luar         | Dijalankan di staging dengan izin tertulis                                                 |
+| Penetapan pemegang peran dan pembentukan Safe multisig | Butuh keputusan pemilik  | Nama dan alamat dicatat di luar repositori                                                 |
+| Pemilihan L2 dan uji biaya gas di testnet              | Butuh dana dan keputusan | Gas eksekusi lokal tercatat di paket audit; biaya data L1 belum terukur                    |
+| Uji passkey di perangkat dan browser nyata             | Butuh perangkat          | Test otomatis memakai authenticator perangkat lunak                                        |
+| Jangkar kepercayaan PSrE produksi                      | Butuh pihak luar         | Sidik jari root resmi diverifikasi operator                                                |
+| Pemantauan event kontrak dan saldo relayer             | Butuh infrastruktur      | Daftar event ada di runbook                                                                |
+| Program pelaporan kerentanan privat aktif              | Butuh pemilik repositori | Aktifkan private vulnerability reporting di pengaturan GitHub                              |
 
 ## Melaporkan kerentanan
 

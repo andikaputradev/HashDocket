@@ -7,7 +7,13 @@ import {
   EIP712_DOMAIN,
   LEAF_TAG,
   SUPER_TAG,
+  AUDIT_TAG,
   assembleProofs,
+  auditLeaf,
+  auditPayloadText,
+  auditRowHash,
+  AUDIT_GENESIS,
+  getProof,
   buildIssuerBatch,
   buildSuperBatch,
   issuerBatchDigest,
@@ -74,6 +80,51 @@ async function main(): Promise<void> {
   );
   const doc2Leaf = batchA.documents[1]?.leaf as Hex;
   const revocation = { issuerId: batchA.issuerId, leaf: doc2Leaf, reason: 1 };
+  const auditEntries = [
+    {
+      v: 0 as const,
+      issuerId: batchA.issuerId,
+      seq: 1,
+      actorKind: "staff" as const,
+      staffId: "00000000-0000-4000-8000-000000000001",
+      action: "document.reserved",
+      docId: batchA.documents[0]?.docId ?? null,
+      details: {},
+      at: "2026-12-22T05:00:00.000Z",
+    },
+    {
+      v: 0 as const,
+      issuerId: batchA.issuerId,
+      seq: 2,
+      actorKind: "staff" as const,
+      staffId: "00000000-0000-4000-8000-000000000001",
+      action: "document.revoked",
+      docId: batchA.documents[1]?.docId ?? null,
+      details: { reason: 1, txHash: keccak256(stringToBytes("revocation tx")) },
+      at: "2026-12-22T06:00:00.000Z",
+    },
+  ];
+  let head = AUDIT_GENESIS;
+  const auditRows = auditEntries.map((entry) => {
+    const payload = auditPayloadText(entry);
+    const prevHash = head;
+    head = auditRowHash(prevHash, payload);
+    return { seq: entry.seq, prevHash, rowHash: head, payload };
+  });
+  const checkpointLeaf = auditLeaf(batchA.issuerId, head, 2n);
+  const auditSuper = buildSuperBatch(signed, [checkpointLeaf]);
+  const audit = {
+    tag: AUDIT_TAG,
+    rows: auditRows,
+    checkpoint: {
+      issuerId: batchA.issuerId,
+      seq: 2,
+      headHash: head,
+      leaf: checkpointLeaf,
+      superRoot: auditSuper.tree.root,
+      path: getProof(auditSuper.tree, checkpointLeaf),
+    },
+  };
   const vectors = {
     description:
       "HashDocket proof format v0 test vectors. Keys below are public test keys and must never hold funds.",
@@ -118,6 +169,7 @@ async function main(): Promise<void> {
       signature: await accountA.signTypedData(revocationTypedData(revocation)),
     },
     proofs,
+    audit,
   };
   const out = resolve(import.meta.dirname, "../../../spec/vectors/v0.json");
   writeFileSync(out, `${JSON.stringify(vectors, null, 2)}\n`);

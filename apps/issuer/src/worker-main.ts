@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadIssuerConfig } from "./config.js";
 import { IssuancePipeline, type Logger } from "./pipeline.js";
+import { ViemChainReader } from "@hashdocket/proof-format";
+import { chainKeyGuard } from "./key-guard.js";
 import { createRuntime, registriesOf } from "./runtime.js";
 
 const WORKER_LOCK_KEY = 0x4844_0001;
@@ -28,6 +30,9 @@ async function main(): Promise<void> {
   const config = loadIssuerConfig();
   const runtime = await createRuntime(config);
   const log = jsonLogger();
+  const now = () => BigInt(Math.floor(Date.now() / 1000));
+  const [registry] = registriesOf(config);
+  if (registry === undefined) throw new Error("no registry configured");
   const pipeline = new IssuancePipeline({
     store: runtime.store,
     signers: runtime.signers,
@@ -35,7 +40,16 @@ async function main(): Promise<void> {
     registries: registriesOf(config),
     batchWindowSeconds: config.BATCH_WINDOW_SECONDS,
     batchMaxDocuments: config.BATCH_MAX_DOCUMENTS,
-    now: () => BigInt(Math.floor(Date.now() / 1000)),
+    auditCheckpointSeconds: config.AUDIT_CHECKPOINT_MINUTES * 60,
+    keyGuard: chainKeyGuard(
+      new ViemChainReader({
+        endpoints: { [`eip155:${String(config.CHAIN_ID)}`]: [config.CHAIN_RPC_URL] },
+        minAgreement: 1,
+      }),
+      registry,
+      now,
+    ),
+    now,
     log,
   });
 

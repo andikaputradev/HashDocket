@@ -242,5 +242,32 @@
         }
       ]
     }
-  ]
+  ],
+  "audit": {
+    "tag": "0xc68ed26ec9dc9a7931dbab5cc32746fc956b26b50378404367544ddd0f2016d8",
+    "rows": [
+      {
+        "seq": 1,
+        "prevHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "rowHash": "0x6c5691c42f3b7af7fa844d4fc7624d520de860dcc0b33e1e9b9fb28e69f04c3f",
+        "payload": "{\"action\":\"document.reserved\",\"actorKind\":\"staff\",\"at\":\"2026-12-22T05:00:00.000Z\",\"details\":{},\"docId\":\"0xbb0e4f49443794d901e8969ff11bd112\",\"issuerId\":\"0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686\",\"seq\":1,\"staffId\":\"00000000-0000-4000-8000-000000000001\",\"v\":0}"
+      },
+      {
+        "seq": 2,
+        "prevHash": "0x6c5691c42f3b7af7fa844d4fc7624d520de860dcc0b33e1e9b9fb28e69f04c3f",
+        "rowHash": "0x10f889c9dff917ee17cc298f9870f7faea77277399d3f4f49e8186900e9a44a3",
+        "payload": "{\"action\":\"document.revoked\",\"actorKind\":\"staff\",\"at\":\"2026-12-22T06:00:00.000Z\",\"details\":{\"reason\":1,\"txHash\":\"0xf84655be423a598b6112ab95512006ea419cf314a3253d75c7387b69fce26fc7\"},\"docId\":\"0x664b4034b8fc71c0322dbf8d32631aed\",\"issuerId\":\"0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686\",\"seq\":2,\"staffId\":\"00000000-0000-4000-8000-000000000001\",\"v\":0}"
+      }
+    ],
+    "checkpoint": {
+      "issuerId": "0x7aa7484d03fe089be525cb6438c63c9f6062295d64162143ac447a4fdf5f6686",
+      "seq": 2,
+      "headHash": "0x10f889c9dff917ee17cc298f9870f7faea77277399d3f4f49e8186900e9a44a3",
+      "leaf": "0xc360ee4d83db231bf37aa9a8cb844e9b78a50487db2371dd7ee2c12dfbd83d34",
+      "superRoot": "0xd52021aa3e2b717ea97471399900d6070ab43503798b30e86396dd737d4ed6d8",
+      "path": [
+        "0xc6638c8a714e7e9578eda525defcc4b5a20e64d7fc5fbfe486ce3c1a980d702c"
+      ]
+    }
+  }
 }

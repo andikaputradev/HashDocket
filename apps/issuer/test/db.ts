@@ -12,6 +12,7 @@ export const TEST_AUTH: AuthConfig = {
   sessionTtlSeconds: 8 * 3600,
   sessionIdleSeconds: 30 * 60,
   inviteTtlSeconds: 72 * 3600,
+  authRateLimitMax: 1000,
 };
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../../db/migrations");

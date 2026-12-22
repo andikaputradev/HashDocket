@@ -168,4 +168,41 @@ contract IssuerRegistryTest is BaseTest {
             uint8(issuers.keyStatusAt(ISSUER, other, at)), uint8(IssuerRegistry.KeyStatus.Unknown)
         );
     }
+
+    function test_RevertWhen_OperatingOnUnknownIssuerOrKey() public {
+        bytes32 unknown = keccak256("did:web:tidak-terdaftar.contoh.id");
+        vm.startPrank(governor);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.IssuerNotRegistered.selector, unknown)
+        );
+        issuers.setIssuerStatus(unknown, IssuerRegistry.IssuerStatus.Suspended);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.IssuerNotRegistered.selector, unknown)
+        );
+        issuers.addKey(unknown, signer);
+        _registerIssuer(ISSUER, signer);
+        vm.startPrank(governor);
+        address stray = makeAddr("stray");
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyNotRegistered.selector, ISSUER, stray)
+        );
+        issuers.retireKey(ISSUER, stray);
+        vm.stopPrank();
+        vm.prank(guardian);
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyNotRegistered.selector, ISSUER, stray)
+        );
+        issuers.markCompromised(ISSUER, stray, uint64(block.timestamp));
+    }
+
+    function test_RevertWhen_KeyMarkedCompromisedTwice() public {
+        _registerIssuer(ISSUER, signer);
+        vm.startPrank(guardian);
+        issuers.markCompromised(ISSUER, signer, uint64(block.timestamp));
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyAlreadyCompromised.selector, ISSUER, signer)
+        );
+        issuers.markCompromised(ISSUER, signer, uint64(block.timestamp));
+        vm.stopPrank();
+    }
 }

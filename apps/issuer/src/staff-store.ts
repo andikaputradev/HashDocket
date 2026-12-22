@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { bytesToHex, hexToBytes, type Hex } from "viem";
+import {
+  AUDIT_GENESIS,
+  auditPayloadText,
+  auditRowHash,
+  type AuditChainRow,
+} from "@hashdocket/proof-format";
 
 export type Queryable = Pick<Pool | PoolClient, "query">;
 export type StaffRole = "admin" | "operator" | "viewer";
@@ -282,18 +288,93 @@ export class StaffStore {
   }
 
   async audit(db: Queryable, entry: AuditEntry): Promise<void> {
+    if (db !== this.pool) {
+      await this.appendAudit(db, entry);
+      return;
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await this.appendAudit(client, entry);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async appendAudit(db: Queryable, entry: AuditEntry): Promise<void> {
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended(encode($1, 'hex'), 4844))", [
+      b(entry.issuerId),
+    ]);
+    const head = await db.query<{ seq: string; row_hash: Buffer }>(
+      `SELECT seq, row_hash FROM audit_log WHERE issuer_id = $1 AND seq IS NOT NULL
+       ORDER BY seq DESC LIMIT 1`,
+      [b(entry.issuerId)],
+    );
+    const last = head.rows[0];
+    const seq = last === undefined ? 1 : Number(last.seq) + 1;
+    const prevHash = last === undefined ? AUDIT_GENESIS : h(last.row_hash);
+    const at = new Date().toISOString();
+    const staffId = entry.actor.kind === "staff" ? entry.actor.staffId : null;
+    const details = entry.details ?? {};
+    const payload = auditPayloadText({
+      v: 0,
+      issuerId: entry.issuerId,
+      seq,
+      actorKind: entry.actor.kind,
+      staffId,
+      action: entry.action,
+      docId: entry.docId ?? null,
+      details,
+      at,
+    });
     await db.query(
-      `INSERT INTO audit_log (issuer_id, actor_kind, staff_id, action, doc_id, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO audit_log
+         (issuer_id, actor_kind, staff_id, action, doc_id, details, at, seq, prev_hash, row_hash, payload)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         b(entry.issuerId),
         entry.actor.kind,
-        entry.actor.kind === "staff" ? entry.actor.staffId : null,
+        staffId,
         entry.action,
         entry.docId === undefined ? null : b(entry.docId),
-        JSON.stringify(entry.details ?? {}),
+        JSON.stringify(details),
+        at,
+        seq,
+        b(prevHash),
+        b(auditRowHash(prevHash, payload)),
+        payload,
       ],
     );
+  }
+
+  async auditChain(issuerId: Hex): Promise<{ rows: AuditChainRow[]; legacyRows: number }> {
+    const res = await this.pool.query<{
+      seq: string;
+      prev_hash: Buffer;
+      row_hash: Buffer;
+      payload: string;
+    }>(
+      `SELECT seq, prev_hash, row_hash, payload FROM audit_log
+       WHERE issuer_id = $1 AND seq IS NOT NULL ORDER BY seq`,
+      [b(issuerId)],
+    );
+    const legacy = await this.pool.query<{ n: string }>(
+      "SELECT count(*) AS n FROM audit_log WHERE issuer_id = $1 AND seq IS NULL",
+      [b(issuerId)],
+    );
+    return {
+      rows: res.rows.map((r) => ({
+        seq: Number(r.seq),
+        prevHash: h(r.prev_hash),
+        rowHash: h(r.row_hash),
+        payload: r.payload,
+      })),
+      legacyRows: Number(legacy.rows[0]?.n ?? "0"),
+    };
   }
 
   async auditLog(issuerId: Hex, limit: number, beforeId?: bigint): Promise<AuditRecord[]> {

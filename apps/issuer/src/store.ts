@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import type { Queryable } from "./staff-store.js";
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
-import { issuerIdFromDid, type Proof } from "@hashdocket/proof-format";
+import { auditLeaf, issuerIdFromDid, type Proof } from "@hashdocket/proof-format";
 
 export type SignerKind = "aws-kms" | "local-dev";
 
@@ -76,6 +76,42 @@ function toIssuer(row: IssuerRow): IssuerRecord {
   };
 }
 
+export interface CheckpointProof {
+  readonly caip2: string;
+  readonly contract: Hex;
+  readonly batchId: number;
+  readonly txHash: Hex;
+  readonly blockNumber: number;
+  readonly superRoot: Hex;
+  readonly path: readonly Hex[];
+}
+
+export interface CheckpointRecord {
+  readonly id: bigint;
+  readonly issuerId: Hex;
+  readonly seq: bigint;
+  readonly headHash: Hex;
+  readonly leaf: Hex;
+}
+
+interface CheckpointRow {
+  id: string;
+  issuer_id: Buffer;
+  seq: string;
+  head_hash: Buffer;
+  leaf: Buffer;
+}
+
+function toCheckpoint(r: CheckpointRow): CheckpointRecord {
+  return {
+    id: BigInt(r.id),
+    issuerId: h(r.issuer_id),
+    seq: BigInt(r.seq),
+    headHash: h(r.head_hash),
+    leaf: h(r.leaf),
+  };
+}
+
 export class IssuanceStore {
   constructor(readonly pool: Pool) {}
 
@@ -99,6 +135,19 @@ export class IssuanceStore {
         b(input.apiKeyHash),
       ],
     );
+  }
+
+  async updateSigner(
+    db: Queryable,
+    issuerId: Hex,
+    kind: SignerKind,
+    ref: string,
+  ): Promise<boolean> {
+    const res = await db.query(
+      "UPDATE issuers SET signer_kind = $2, signer_ref = $3 WHERE issuer_id = $1",
+      [b(issuerId), kind, ref],
+    );
+    return res.rowCount === 1;
   }
 
   async issuerByApiKeyHash(hash: Hex): Promise<IssuerRecord | null> {
@@ -486,6 +535,80 @@ export class IssuanceStore {
       "UPDATE documents SET status = 'revoked', revocation_tx = $3 WHERE doc_id = $1 AND issuer_id = $2",
       [b(docId), b(issuerId), b(txHash)],
     );
+  }
+
+  async createDueCheckpoints(intervalSeconds: number): Promise<number> {
+    const due = await this.pool.query<{ issuer_id: Buffer; seq: string; row_hash: Buffer }>(
+      `SELECT h.issuer_id, h.seq, h.row_hash FROM (
+         SELECT DISTINCT ON (issuer_id) issuer_id, seq, row_hash FROM audit_log
+         WHERE seq IS NOT NULL ORDER BY issuer_id, seq DESC
+       ) h
+       WHERE NOT EXISTS (
+         SELECT 1 FROM audit_checkpoints c WHERE c.issuer_id = h.issuer_id
+           AND (c.seq >= h.seq OR c.created_at > now() - make_interval(secs => $1))
+       )`,
+      [intervalSeconds],
+    );
+    let created = 0;
+    for (const row of due.rows) {
+      const issuerId = h(row.issuer_id);
+      const headHash = h(row.row_hash);
+      const seq = BigInt(row.seq);
+      const res = await this.pool.query(
+        `INSERT INTO audit_checkpoints (issuer_id, seq, head_hash, leaf) VALUES ($1, $2, $3, $4)
+         ON CONFLICT DO NOTHING`,
+        [row.issuer_id, row.seq, row.row_hash, b(auditLeaf(issuerId, headHash, seq))],
+      );
+      created += res.rowCount ?? 0;
+    }
+    return created;
+  }
+
+  async pendingCheckpoints(client: PoolClient): Promise<CheckpointRecord[]> {
+    const res = await client.query<CheckpointRow>(
+      `SELECT id, issuer_id, seq, head_hash, leaf FROM audit_checkpoints
+       WHERE super_batch_id IS NULL ORDER BY id FOR UPDATE SKIP LOCKED`,
+    );
+    return res.rows.map(toCheckpoint);
+  }
+
+  async attachCheckpoints(
+    client: PoolClient,
+    superBatchId: bigint,
+    ids: readonly bigint[],
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    await client.query(
+      "UPDATE audit_checkpoints SET super_batch_id = $1 WHERE id = ANY($2::bigint[])",
+      [superBatchId.toString(), ids.map((x) => x.toString())],
+    );
+  }
+
+  async checkpointsOf(client: PoolClient, superBatchId: bigint): Promise<CheckpointRecord[]> {
+    const res = await client.query<CheckpointRow>(
+      `SELECT id, issuer_id, seq, head_hash, leaf FROM audit_checkpoints
+       WHERE super_batch_id = $1 ORDER BY id FOR UPDATE`,
+      [superBatchId.toString()],
+    );
+    return res.rows.map(toCheckpoint);
+  }
+
+  async saveCheckpointProof(client: PoolClient, id: bigint, proof: CheckpointProof): Promise<void> {
+    await client.query("UPDATE audit_checkpoints SET proof = $2 WHERE id = $1", [
+      id.toString(),
+      JSON.stringify(proof),
+    ]);
+  }
+
+  async checkpointsForIssuer(
+    issuerId: Hex,
+  ): Promise<(CheckpointRecord & { proof: CheckpointProof | null })[]> {
+    const res = await this.pool.query<CheckpointRow & { proof: CheckpointProof | null }>(
+      `SELECT id, issuer_id, seq, head_hash, leaf, proof FROM audit_checkpoints
+       WHERE issuer_id = $1 ORDER BY seq`,
+      [b(issuerId)],
+    );
+    return res.rows.map((r) => ({ ...toCheckpoint(r), proof: r.proof }));
   }
 
   async tryAdvisoryLock(client: PoolClient, key: number): Promise<boolean> {

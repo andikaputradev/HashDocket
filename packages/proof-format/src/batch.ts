@@ -70,12 +70,15 @@ export interface SuperBatch {
   readonly members: readonly { readonly signed: SignedIssuerBatch; readonly superLeaf: Hex }[];
 }
 
-export function buildSuperBatch(signed: readonly SignedIssuerBatch[]): SuperBatch {
+export function buildSuperBatch(
+  signed: readonly SignedIssuerBatch[],
+  extraLeaves: readonly Hex[] = [],
+): SuperBatch {
   const members = signed.map((s) => ({
     signed: s,
     superLeaf: superLeaf(s.batch.issuerId, s.batch.tree.root, s.batch.batchSeq),
   }));
-  return { tree: buildTree(members.map((m) => m.superLeaf)), members };
+  return { tree: buildTree([...members.map((m) => m.superLeaf), ...extraLeaves]), members };
 }
 
 export function assembleProofs(

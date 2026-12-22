@@ -10,7 +10,8 @@ import {
 } from "@simplewebauthn/server";
 import { bytesToHex, hexToBytes, type Hex } from "viem";
 import { z } from "zod";
-import { docIdToBase64Url } from "@hashdocket/proof-format";
+import { docIdToBase64Url, type ChainReader } from "@hashdocket/proof-format";
+import { verifyIssuerAudit } from "./audit-verify.js";
 import { HttpError, authorize } from "./principal.js";
 import { STAFF_ROLES, type StaffRecord, type StaffStore } from "./staff-store.js";
 import type { IssuanceStore } from "./store.js";
@@ -26,12 +27,14 @@ export interface AuthConfig {
   readonly sessionTtlSeconds: number;
   readonly sessionIdleSeconds: number;
   readonly inviteTtlSeconds: number;
+  readonly authRateLimitMax: number;
 }
 
 export interface AuthDeps {
   readonly auth: AuthConfig;
   readonly store: IssuanceStore;
   readonly staff: StaffStore;
+  readonly reader?: ChainReader;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -135,8 +138,17 @@ function inviteUrl(dashboardUrl: string, token: string): string {
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
   const { auth, store, staff } = deps;
+  const strict = {
+    config: {
+      rateLimit: {
+        max: auth.authRateLimitMax,
+        timeWindow: "1m",
+        keyGenerator: (request: FastifyRequest) => request.ip,
+      },
+    },
+  };
 
-  app.post("/v0/auth/register/options", async (request) => {
+  app.post("/v0/auth/register/options", strict, async (request) => {
     requireTrustedOrigin(request, auth.origins);
     const body = RegisterOptionsBody.safeParse(request.body);
     if (!body.success) throw new HttpError(400, "invalid_body");
@@ -170,7 +182,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     };
   });
 
-  app.post("/v0/auth/register/verify", async (request, reply) => {
+  app.post("/v0/auth/register/verify", strict, async (request, reply) => {
     requireTrustedOrigin(request, auth.origins);
     const body = RegisterVerifyBody.safeParse(request.body);
     if (!body.success) throw new HttpError(400, "invalid_body");
@@ -218,7 +230,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     return { staff: staffView({ ...member, passkeys: member.passkeys + 1 }) };
   });
 
-  app.post("/v0/auth/login/options", async (request) => {
+  app.post("/v0/auth/login/options", strict, async (request) => {
     requireTrustedOrigin(request, auth.origins);
     const options = await generateAuthenticationOptions({
       rpID: auth.rpId,
@@ -234,7 +246,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     return { challengeId, options };
   });
 
-  app.post("/v0/auth/login/verify", async (request, reply) => {
+  app.post("/v0/auth/login/verify", strict, async (request, reply) => {
     requireTrustedOrigin(request, auth.origins);
     const body = LoginVerifyBody.safeParse(request.body);
     if (!body.success) throw new HttpError(400, "invalid_body");
@@ -398,6 +410,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     });
     if (!done) throw new HttpError(404, "not_found");
     return { id: request.params.id, active: false };
+  });
+
+  app.get("/v0/audit/verify", async (request) => {
+    const p = authorize(request, "read_audit");
+    return verifyIssuerAudit(staff, store, p.issuer.issuerId, deps.reader ?? null);
   });
 
   app.get("/v0/audit", async (request) => {

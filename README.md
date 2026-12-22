@@ -127,6 +127,9 @@ pnpm --filter @hashdocket/verifier-web dev
 - [ADR](docs/adr/README.md)
 - [Spesifikasi format bukti v0](spec/proof-format-v0.md)
 - [Catatan keamanan](docs/security.md)
+- [Paket audit smart contract](docs/audit/README.md)
+- [Runbook kunci dan peran](docs/operations/key-management.md)
+- [Scope uji penetrasi](docs/operations/pentest-scope.md)
 
 ## Lisensi
 

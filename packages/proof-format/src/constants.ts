@@ -5,6 +5,7 @@ export const SPEC_MAJOR = 0;
 
 export const LEAF_TAG: Hex = keccak256(stringToBytes("hashdocket.leaf.v0"));
 export const SUPER_TAG: Hex = keccak256(stringToBytes("hashdocket.super.v0"));
+export const AUDIT_TAG: Hex = keccak256(stringToBytes("hashdocket.audit.v0"));
 
 export const EIP712_DOMAIN = { name: "HashDocket", version: "0" } as const;
 

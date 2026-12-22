@@ -1,5 +1,5 @@
 import { encodeAbiParameters, keccak256, sha256, stringToBytes, type Hex } from "viem";
-import { LEAF_TAG, SUPER_TAG } from "./constants.js";
+import { LEAF_TAG, SUPER_TAG, AUDIT_TAG } from "./constants.js";
 
 export interface DocumentLeafInput {
   readonly issuerId: Hex;
@@ -67,6 +67,17 @@ export function superLeaf(issuerId: Hex, issuerRoot: Hex, batchSeq: bigint): Hex
     encodeAbiParameters(
       [{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "uint64" }],
       [SUPER_TAG, issuerId, issuerRoot, batchSeq],
+    ),
+  );
+  return keccak256(inner);
+}
+
+export function auditLeaf(issuerId: Hex, headHash: Hex, seq: bigint): Hex {
+  if (seq < 1n) throw new RangeError("audit seq starts at 1");
+  const inner = keccak256(
+    encodeAbiParameters(
+      [{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "uint64" }],
+      [AUDIT_TAG, issuerId, headHash, seq],
     ),
   );
   return keccak256(inner);

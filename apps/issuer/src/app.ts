@@ -10,6 +10,7 @@ import {
   docIdToBase64Url,
   documentLeaf,
   metaHash,
+  type ChainReader,
 } from "@hashdocket/proof-format";
 import {
   registerAuthRoutes,
@@ -79,6 +80,7 @@ export interface IssuerAppDeps {
   readonly store: IssuanceStore;
   readonly staff: StaffStore;
   readonly revoker: Revoker;
+  readonly reader?: ChainReader;
 }
 
 const PUBLIC_ROUTES = new Set([
@@ -180,7 +182,12 @@ export async function buildIssuerApp(deps: IssuerAppDeps): Promise<FastifyInstan
     });
   });
 
-  registerAuthRoutes(app, { auth: deps.auth, store, staff });
+  registerAuthRoutes(app, {
+    auth: deps.auth,
+    store,
+    staff,
+    ...(deps.reader === undefined ? {} : { reader: deps.reader }),
+  });
 
   app.get("/healthz", () => ({ status: "ok" }));
 

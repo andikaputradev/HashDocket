@@ -18,6 +18,7 @@ Spesifikasi ini dipublikasikan agar pihak ketiga dapat membangun verifier sendir
 | -------------- | --------------------------------------------------------------------------------------------------- |
 | `LEAF_TAG`     | `keccak256("hashdocket.leaf.v0")`                                                                   |
 | `SUPER_TAG`    | `keccak256("hashdocket.super.v0")`                                                                  |
+| `AUDIT_TAG`    | `keccak256("hashdocket.audit.v0")`                                                                  |
 | Domain EIP-712 | `{name: "HashDocket", version: "0"}`, tanpa `chainId` dan `verifyingContract`                       |
 | `IssuerBatch`  | `IssuerBatch(bytes32 issuerId,bytes32 issuerRoot,uint64 batchSeq,uint32 leafCount,uint64 issuedAt)` |
 | `Revocation`   | `Revocation(bytes32 issuerId,bytes32 leaf,uint8 reason)`                                            |
@@ -37,7 +38,21 @@ Nilai heksadesimal setiap konstanta tercantum di `spec/vectors/v0.json` bagian `
 9. `superLeaf = keccak256(keccak256(abi.encode(SUPER_TAG, issuerId, issuerRoot, batchSeq)))`.
 10. `superRoot` dibentuk dari seluruh `superLeaf` dengan algoritma langkah 7, lalu dikirim ke `AnchorRegistry.anchor`.
 
+Super tree boleh memuat leaf checkpoint log audit di samping `superLeaf` (lihat bagian berikut). Leaf tersebut tidak memengaruhi verifikasi dokumen karena path dari `superLeaf` tetap mengarah ke `superRoot` yang sama.
+
 Node internal pada langkah 7 kompatibel dengan `MerkleProof.verify` OpenZeppelin, dan kompatibilitas ini diuji di `contracts/test/Vectors.t.sol`.
+
+## Checkpoint log audit
+
+Layanan penerbitan menyimpan log audit per penerbit sebagai rantai hash, lalu menjangkarkan kepala rantai secara berkala.
+
+1. Setiap entri memiliki `seq` mulai dari 1, `prevHash` (32 byte nol untuk entri pertama), dan `payload`.
+2. `payload = kanonikal({v: 0, issuerId, seq, actorKind, staffId, action, docId, details, at})`, dengan `docId` dan `staffId` bernilai `null` bila tidak ada.
+3. `rowHash = sha256(prevHash || utf8(payload))`, dengan `prevHash` sebagai 32 byte mentah.
+4. Checkpoint pada entri ke-`seq` memakai `auditLeaf = keccak256(keccak256(abi.encode(AUDIT_TAG, issuerId, rowHash, uint64 seq)))`.
+5. `auditLeaf` dimasukkan ke super tree batch berikutnya. Bukti checkpoint menyimpan `caip2`, alamat kontrak, `batchId`, hash transaksi, nomor blok, `superRoot`, dan path dari `auditLeaf`.
+
+Pemeriksa menghitung ulang rantai dari awal, mencocokkan `rowHash` entri ke-`seq` dengan `headHash` checkpoint, lalu memeriksa path terhadap `AnchorRegistry`. Tag berbeda membuat `auditLeaf`, `superLeaf`, dan leaf dokumen tidak dapat saling ditukar. Contoh lengkap ada di `spec/vectors/v0.json` bagian `audit`.
 
 ## Berkas bukti
 

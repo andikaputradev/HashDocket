@@ -3,12 +3,14 @@ import {
   assembleProofs,
   buildIssuerBatch,
   buildSuperBatch,
+  getProof,
   issuerBatchDigest,
   type IssuerBatch,
   type RegistryLocation,
   type SignedIssuerBatch,
 } from "@hashdocket/proof-format";
 import type { AnchorReceipt, ChainWriter } from "./chain.js";
+import type { KeyGuard } from "./key-guard.js";
 import type { SignerFactory } from "./signer-factory.js";
 import { toSignatureHex } from "./signers.js";
 import type { IssuanceStore, StoredIssuerBatch } from "./store.js";
@@ -26,6 +28,8 @@ export interface PipelineOptions {
   readonly registries: readonly RegistryLocation[];
   readonly batchWindowSeconds: number;
   readonly batchMaxDocuments: number;
+  readonly auditCheckpointSeconds?: number;
+  readonly keyGuard?: KeyGuard;
   readonly now: () => bigint;
   readonly log: Logger;
 }
@@ -54,6 +58,13 @@ export class IssuancePipeline {
     if (issuer === null || !issuer.active) return null;
     const signer = this.o.signers.get(issuer.signerKind, issuer.signerRef);
     const signerAddress = await signer.getAddress();
+    if (this.o.keyGuard !== undefined) {
+      const verdict = await this.o.keyGuard(issuerId, signerAddress);
+      if (verdict !== "ok") {
+        this.o.log.error({ issuerId, signer: signerAddress, verdict }, "issuer batch not sealed");
+        return null;
+      }
+    }
     return this.o.store.withTransaction(async (client) => {
       const docs = await this.o.store.lockPendingDocs(client, issuerId, this.o.batchMaxDocuments);
       if (docs.length === 0) return null;
@@ -88,11 +99,15 @@ export class IssuancePipeline {
   async buildPendingSuperBatch(): Promise<bigint | null> {
     return this.o.store.withTransaction(async (client) => {
       const batches = await this.o.store.unanchoredBatches(client, MAX_ISSUER_BATCHES_PER_ANCHOR);
-      if (batches.length === 0) return null;
+      const checkpoints = await this.o.store.pendingCheckpoints(client);
+      if (batches.length === 0 && checkpoints.length === 0) return null;
       const signed = await Promise.all(
         batches.map(async (b) => this.rebuild(b, await this.o.store.batchDocuments(client, b.id))),
       );
-      const superBatch = buildSuperBatch(signed);
+      const superBatch = buildSuperBatch(
+        signed,
+        checkpoints.map((c) => c.leaf),
+      );
       const id = await this.o.store.insertSuperBatch(
         client,
         superBatch.tree.root,
@@ -100,8 +115,17 @@ export class IssuancePipeline {
         this.o.chain.anchorRegistry,
         batches.map((b) => b.id),
       );
+      await this.o.store.attachCheckpoints(
+        client,
+        id,
+        checkpoints.map((c) => c.id),
+      );
       this.o.log.info(
-        { superBatchId: id.toString(), members: batches.length },
+        {
+          superBatchId: id.toString(),
+          members: batches.length,
+          auditCheckpoints: checkpoints.length,
+        },
         "super batch built",
       );
       return id;
@@ -146,9 +170,25 @@ export class IssuancePipeline {
             this.rebuild(m, await this.o.store.batchDocuments(client, m.id)),
           ),
         );
-        const superBatch = buildSuperBatch(signed);
-        if (superBatch.tree.root !== sb.superRoot)
+        const checkpoints = await this.o.store.checkpointsOf(client, sb.id);
+        const superBatch = buildSuperBatch(
+          signed,
+          checkpoints.map((c) => c.leaf),
+        );
+        if (superBatch.tree.root !== sb.superRoot) {
           throw new Error("rebuilt super root differs from stored root");
+        }
+        for (const c of checkpoints) {
+          await this.o.store.saveCheckpointProof(client, c.id, {
+            caip2: this.o.chain.caip2,
+            contract: this.o.chain.anchorRegistry.toLowerCase() as Address,
+            batchId: Number(confirmedReceipt.batchId),
+            txHash: confirmedReceipt.txHash,
+            blockNumber: Number(confirmedReceipt.blockNumber),
+            superRoot: sb.superRoot,
+            path: getProof(superBatch.tree, c.leaf),
+          });
+        }
         const proofs = assembleProofs(
           superBatch,
           [
@@ -181,6 +221,9 @@ export class IssuancePipeline {
 
   async runOnce(): Promise<{ sealed: number; built: boolean; confirmed: number }> {
     const sealed = await this.sealIssuerBatches();
+    if (this.o.auditCheckpointSeconds !== undefined) {
+      await this.o.store.createDueCheckpoints(this.o.auditCheckpointSeconds);
+    }
     const built = (await this.buildPendingSuperBatch()) !== null;
     const confirmed = await this.advanceSuperBatches();
     return { sealed, built, confirmed };

@@ -1,0 +1,82 @@
+# Runbook kunci dan peran
+
+Runbook ini berlaku untuk deployment publik. Di chain lokal (anvil) semua peran boleh dipegang satu akun uji.
+
+## Pemegang peran
+
+| Peran          | Kontrak                                | Pemegang yang disarankan                      | Ambang                                     | Kemampuan                                                                    |
+| -------------- | -------------------------------------- | --------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- |
+| Admin          | Ketiga kontrak                         | Safe multisig A                               | Mayoritas penandatangan, misalnya 3 dari 5 | Memberi dan mencabut peran, membatalkan pause, mengalihkan admin dengan jeda |
+| Governor       | `IssuerRegistry`                       | Safe multisig B, berbeda penandatangan dari A | Misalnya 2 dari 3                          | Mendaftarkan penerbit, mengubah status, `addKey`, `retireKey`                |
+| Guardian       | `IssuerRegistry`, `RevocationRegistry` | Safe multisig C                               | Misalnya 2 dari 4, agar cepat saat insiden | `markCompromised`, `revokeByGuardian`                                        |
+| Pauser         | `AnchorRegistry`                       | Safe multisig C atau akun piket               | 1 atau 2                                   | `pause`                                                                      |
+| Relayer        | `AnchorRegistry`                       | Kunci AWS KMS `ECC_SECG_P256K1`               | Tidak ada ambang                           | `anchor`                                                                     |
+| Kunci penerbit | Off-chain dan `RevocationRegistry`     | Satu kunci AWS KMS per penerbit               | Tidak ada ambang                           | Menandatangani batch dan pencabutan                                          |
+
+Penandatangan multisig memakai dompet perangkat keras. Satu orang tidak boleh menjadi penandatangan di lebih dari dua Safe. Nama pemegang dan alamat Safe dicatat di luar repositori publik.
+
+Jeda pengalihan admin diatur lewat `HASHDOCKET_ADMIN_DELAY`; skrip deploy menolak jeda di bawah 1 hari di luar chain lokal. Nilai yang disarankan untuk mainnet adalah 2 hari.
+
+## Penerbit baru
+
+1. Verifikasi identitas lembaga (KYB) dan domain did:web-nya di luar sistem. Simpan dokumennya di luar repositori dan catat hash-nya sebagai `kybHash`.
+2. Buat kunci KMS penerbit dan baca alamat Ethereum-nya.
+3. Governor mengusulkan transaksi `registerIssuer(issuerId, kybHash)` lalu `addKey(issuerId, alamatKunci)` di Safe. `issuerId` adalah `keccak256` dari string DID dan dapat dihitung dengan `cast keccak "<did>"`.
+4. Setelah transaksi final, jalankan `pnpm issuer:create` dengan `--signer aws-kms` dan ID kunci KMS. API key penerbit tampil sekali; serahkan lewat kanal aman.
+5. Undang admin staf pertama dengan `pnpm staff:create`; tautan undangan berlaku sesuai `INVITE_TTL_HOURS`.
+
+## Rotasi kunci penerbit terjadwal
+
+Urutan ini menjaga agar tidak ada batch yang ditandatangani kunci yang tidak aktif.
+
+1. Buat kunci KMS baru.
+2. Governor menjalankan `addKey(issuerId, alamatBaru)`. Tunggu sampai transaksi final.
+3. Jalankan `pnpm issuer:set-signer --did <did> --signer aws-kms --signer-ref <idKunciBaru> --rpc-url <rpc> --chain-id <id> --issuer-registry <alamat>`. Perintah ini menolak berpindah bila kunci baru belum Active on-chain, lalu mencatat `issuer.signer_changed` di log audit.
+4. Pastikan worker menyegel batch berikutnya dengan kunci baru (log `issuer batch sealed`).
+5. Governor menjalankan `retireKey(issuerId, alamatLama)`. Dokumen lama tetap sah karena dinilai pada waktu jangkarnya.
+6. Jadwalkan penghapusan kunci KMS lama setelah tidak ada batch tertunda yang memakainya.
+
+Worker memeriksa status penerbit dan kunci on-chain sebelum menyegel setiap batch. Bila kunci sudah pensiun atau RPC tidak dapat dihubungi, batch tidak disegel dan dokumen tetap tertunda sampai masalah diperbaiki.
+
+## Kunci penerbit bocor
+
+1. Guardian menjalankan `markCompromised(issuerId, alamat, sejak)`. `sejak` adalah waktu paling awal yang mungkin terkena, bukan waktu laporan. Semua batch yang dijangkarkan sejak waktu itu akan ditolak verifier.
+2. Lakukan rotasi seperti di atas dengan kunci baru.
+3. Ambil daftar dokumen yang batch-nya dijangkarkan sejak `sejak` dari dashboard penerbit atau basis data layanan penerbitan. Penerbit menerbitkan ulang dokumen yang sah.
+4. Bila ada dokumen palsu yang sudah beredar dan leaf-nya diketahui, guardian dapat menjalankan `revokeByGuardian(issuerId, leaf, 4)`.
+5. Catat insiden sesuai NIST SP 800-61 dan beri tahu penerbit secara tertulis.
+
+## Relayer bocor atau kehabisan dana
+
+1. Pauser menjalankan `pause()` pada `AnchorRegistry` bila relayer menjangkarkan root yang tidak dikenal. Root asing tidak dapat memalsukan dokumen, tetapi menghabiskan ruang dan biaya.
+2. Buat kunci KMS relayer baru dan isi saldo secukupnya.
+3. Admin menjalankan `grantRole(RELAYER_ROLE, alamatBaru)` lalu `revokeRole(RELAYER_ROLE, alamatLama)`.
+4. Ganti `RELAYER_KMS_KEY_ID` di layanan penerbitan dan mulai ulang worker.
+5. Admin menjalankan `unpause()`.
+
+Saldo relayer dijaga kecil dan diisi ulang terjadwal agar kebocoran kunci membatasi kerugian pada saldo itu saja.
+
+## Penerbit dihentikan
+
+- Sementara: governor menjalankan `setIssuerStatus(issuerId, 2)` (Suspended). Verifier menampilkan peringatan, dokumen lama tetap dinilai, dan penerbit masih dapat mencabut dokumen.
+- Permanen: governor menjalankan `setIssuerStatus(issuerId, 3)` (Revoked). Status ini tidak dapat dibatalkan dan penerbit tidak dapat menerima kunci baru.
+- Di layanan penerbitan, nonaktifkan penerbit dan semua staf agar API key dan sesi tidak dapat dipakai.
+
+## Pengalihan admin
+
+1. Admin saat ini memanggil `beginDefaultAdminTransfer(alamatBaru)` di setiap kontrak.
+2. Tunggu jeda admin berlalu.
+3. Admin baru memanggil `acceptDefaultAdminTransfer()` di setiap kontrak.
+4. Periksa `defaultAdmin()` di ketiga kontrak.
+
+Bila pengalihan dimulai tanpa izin, admin yang sah membatalkannya dengan `cancelDefaultAdminTransfer()` sebelum jeda berakhir.
+
+## Log audit layanan penerbitan
+
+Setiap entri log audit terhubung ke entri sebelumnya lewat hash SHA-256. Worker membuat checkpoint kepala rantai setiap `AUDIT_CHECKPOINT_MINUTES` dan menjangkarkannya bersama super batch berikutnya. Endpoint `GET /v0/audit/verify` (peran admin) memeriksa rantai dan setiap checkpoint terhadap `AnchorRegistry`. Hasil `head_mismatch` berarti riwayat log ditulis ulang setelah dijangkarkan; perlakukan sebagai insiden.
+
+## Pemantauan yang wajib aktif
+
+- Event `KeyAdded`, `KeyCompromised`, `IssuerStatusChanged`, `RoleGranted`, `RoleRevoked`, `DefaultAdminTransferScheduled`, `Paused`, dan `Anchored` dari root yang tidak dikenal layanan penerbitan.
+- Saldo relayer di bawah ambang.
+- Log worker `issuer batch not sealed` dan hasil `GET /v0/audit/verify` yang tidak `ok`.
