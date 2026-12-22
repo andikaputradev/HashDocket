@@ -53,6 +53,23 @@ const Schema = z.object({
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(72),
   AUDIT_CHECKPOINT_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
   KEY_GUARD_MARGIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
+  MONITOR_WEBHOOK_URL: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
+  MONITOR_WEBHOOK_SECRET: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().min(32).max(512).optional(),
+  ),
+  MONITOR_WEBHOOK_FORMAT: z.enum(["json", "slack"]).default("json"),
+  MONITOR_MIN_SEVERITY: z.enum(["info", "warning", "critical"]).default("warning"),
+  MONITOR_LAG_BLOCKS: z.coerce.number().int().min(0).max(10_000).default(12),
+  MONITOR_START_BLOCK: z.coerce.number().int().min(0).optional(),
+  RELAYER_MIN_BALANCE_WEI: z
+    .string()
+    .regex(/^[0-9]{1,30}$/)
+    .default("10000000000000000")
+    .transform((v) => BigInt(v)),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")
@@ -84,6 +101,16 @@ export function loadIssuerConfig(env: NodeJS.ProcessEnv = process.env): IssuerCo
     }
     if (c.RELAYER_DEV_PRIVATE_KEY === undefined) {
       throw new Error("invalid configuration: RELAYER_DEV_PRIVATE_KEY is required for local-dev");
+    }
+  }
+  if (c.MONITOR_WEBHOOK_URL !== undefined) {
+    if (c.MONITOR_WEBHOOK_SECRET === undefined) {
+      throw new Error(
+        "invalid configuration: MONITOR_WEBHOOK_SECRET is required with MONITOR_WEBHOOK_URL",
+      );
+    }
+    if (c.NODE_ENV === "production" && new URL(c.MONITOR_WEBHOOK_URL).protocol !== "https:") {
+      throw new Error("invalid configuration: MONITOR_WEBHOOK_URL must use https in production");
     }
   }
   const dashboardOrigin = new URL(c.DASHBOARD_URL).origin;

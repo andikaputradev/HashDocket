@@ -55,7 +55,7 @@ Status per 22 Desember 2026. Butir bertanda pihak luar tidak dapat diselesaikan 
 | Pemilihan L2 dan uji biaya gas di testnet              | Butuh dana dan keputusan | Gas eksekusi lokal tercatat di paket audit; biaya data L1 belum terukur                        |
 | Uji passkey di perangkat dan browser nyata             | Butuh perangkat          | Test otomatis memakai authenticator perangkat lunak                                            |
 | Jangkar kepercayaan PSrE produksi                      | Butuh pihak luar         | Sidik jari root resmi diverifikasi operator                                                    |
-| Pemantauan event kontrak dan saldo relayer             | Butuh infrastruktur      | Daftar event ada di runbook                                                                    |
+| Pemantauan event kontrak dan saldo relayer             | Selesai di kode          | Webhook bertanda tangan HMAC; butuh alamat penerima dan jadwal piket dari operator             |
 | Program pelaporan kerentanan privat aktif              | Butuh pemilik repositori | Aktifkan private vulnerability reporting di pengaturan GitHub                                  |
 
 ## Melaporkan kerentanan

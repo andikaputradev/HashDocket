@@ -95,9 +95,45 @@ Bila pengalihan dimulai tanpa izin, admin yang sah membatalkannya dengan `cancel
 
 Setiap entri log audit terhubung ke entri sebelumnya lewat hash SHA-256. Worker membuat checkpoint kepala rantai setiap `AUDIT_CHECKPOINT_MINUTES` dan menjangkarkannya bersama super batch berikutnya. Endpoint `GET /v0/audit/verify` (peran admin) memeriksa rantai dan setiap checkpoint terhadap `AnchorRegistry`. Hasil `head_mismatch` berarti riwayat log ditulis ulang setelah dijangkarkan; perlakukan sebagai insiden.
 
+## Pemantauan dan notifikasi
+
+Worker memindai event ketiga kontrak setiap siklus, `MONITOR_LAG_BLOCKS` blok di belakang blok terbaru (bawaan 12) agar reorganisasi dan pencatatan layanan sendiri sempat selesai. Setiap event disimpan di tabel `monitor_events` lebih dulu, lalu dikirim ke webhook. Event yang gagal terkirim tidak hilang: worker mencoba ulang dengan jeda 30 detik, 60 detik, dan seterusnya sampai paling lama 1 jam, sebanyak 10 kali, lalu menandainya `failed`.
+
+| Tingkat    | Event                                                                                                                                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kritis     | `RoleGranted`, `RoleRevoked`, `RoleAdminChanged`, `DefaultAdminTransferScheduled`, `DefaultAdminDelayChangeScheduled`, `Paused`, `KeyCompromised`, `KeyRejected`, status penerbit menjadi Revoked, `Anchored` dengan root yang tidak dibuat layanan ini, saldo relayer nol |
+| Peringatan | `KeyAdded`, `KeyRetired`, status penerbit menjadi Suspended, `Unpaused`, pembatalan pengalihan admin atau perubahan jedanya, pencabutan oleh guardian atau di luar layanan ini, saldo relayer di bawah `RELAYER_MIN_BALANCE_WEI` (bawaan 0,01 ETH)                         |
+| Info       | `IssuerRegistered`, status penerbit menjadi Active, `Anchored` dan `Revoked` yang dibuat layanan ini, saldo relayer pulih                                                                                                                                                  |
+
+Event di bawah `MONITOR_MIN_SEVERITY` (bawaan `warning`) disimpan sebagai `skipped` dan tidak dikirim. Pemberitahuan saldo pulih selalu dikirim agar penerima tahu peringatan sebelumnya sudah selesai.
+
+### Konfigurasi
+
+- `MONITOR_WEBHOOK_URL`: alamat penerima. Wajib `https` di produksi. Tanpa nilai ini event tetap tercatat dan muncul di log worker, tetapi tidak dikirim ke mana pun.
+- `MONITOR_WEBHOOK_SECRET`: rahasia penanda tangan, minimal 32 karakter, disimpan di pengelola rahasia dan tidak pernah di repositori.
+- `MONITOR_WEBHOOK_FORMAT`: `json` (bawaan) atau `slack` untuk incoming webhook Slack.
+- `MONITOR_START_BLOCK`: isi dengan blok deploy kontrak bila riwayat sejak deploy perlu dipindai. Tanpa nilai ini pemindaian dimulai dari blok saat worker pertama kali berjalan.
+
+### Menerima webhook
+
+Setiap permintaan `POST` membawa header `x-hashdocket-event-id`, `x-hashdocket-timestamp` (detik Unix), dan `x-hashdocket-signature` berisi `sha256=` diikuti HMAC-SHA256 heksadesimal atas `timestamp + "." + body` dengan rahasia di atas. Penerima wajib:
+
+1. Menghitung ulang HMAC dan membandingkannya dengan perbandingan waktu konstan.
+2. Menolak permintaan dengan timestamp yang berselisih lebih dari 5 menit dari jam penerima.
+3. Mengabaikan `x-hashdocket-event-id` yang sudah pernah diterima, karena pengiriman bisa berulang setelah gangguan jaringan.
+
+Format `json` berisi `id`, `severity`, `event`, `chain`, `contract`, `contractName`, `blockNumber`, `logIndex`, `txHash`, `summary`, `details`, dan `detectedAt`. Isinya hanya data publik dari blockchain.
+
+### Saat notifikasi kritis datang
+
+- `RoleGranted`, `RoleRevoked`, atau `DefaultAdminTransferScheduled` yang tidak direncanakan: anggap kunci admin atau Safe dibobol. Admin yang sah membatalkan pengalihan dengan `cancelDefaultAdminTransfer()` dan mencabut peran yang tidak sah.
+- `Anchored` dengan root asing: kunci relayer dibobol. Ikuti bagian relayer bocor di atas.
+- `Paused` yang tidak direncanakan: periksa pemegang peran pauser, lalu admin memutuskan `unpause()`.
+- `KeyRejected` atau `KeyCompromised`: periksa siapa yang menambahkan kunci itu dan ikuti bagian kunci bocor.
+
 ## Pemantauan yang wajib aktif
 
 - Entri audit `issuer.unexpected_key_added`, dengan notifikasi ke pemilik penerbit dan operator yang sedang piket.
-- Event `KeyAdded`, `KeyRejected`, `KeyCompromised`, `IssuerStatusChanged`, `RoleGranted`, `RoleRevoked`, `DefaultAdminTransferScheduled`, `Paused`, dan `Anchored` dari root yang tidak dikenal layanan penerbitan.
-- Saldo relayer di bawah ambang.
+- Webhook pemantau kontrak (`MONITOR_WEBHOOK_URL`) yang diteruskan ke operator yang sedang piket, untuk semua event kritis dan peringatan di tabel di atas.
+- Baris `monitor_events` dengan `delivery = 'failed'`, yang berarti notifikasi tidak pernah sampai.
 - Log worker `issuer batch not sealed` dan hasil `GET /v0/audit/verify` yang tidak `ok`.
