@@ -51,12 +51,21 @@ slither . --config-file slither.config.json --fail-low
 
 Profil `ci` menjalankan 10000 run fuzz serta 512 run invarian dengan kedalaman 128.
 
+Eksekusi simbolik dengan [halmos](https://github.com/a16z/halmos) memeriksa properti di `contracts/test/symbolic/` untuk semua nilai input. Fungsi berawalan `check_` tidak dijalankan `forge test`.
+
+```sh
+python3 -m venv ~/.venvs/halmos && ~/.venvs/halmos/bin/pip install halmos
+cd contracts
+~/.venvs/halmos/bin/halmos --contract RegistriesSymbolicTest
+```
+
 ## Hasil alat otomatis
 
 Diukur lokal pada 22 Desember 2026 di commit yang memuat dokumen ini.
 
 - `forge test` dengan profil `ci`: 67 test lolos, termasuk 12 invarian dan 5 fuzz test.
 - `forge coverage`: 100% baris (136/136), pernyataan (168/168), cabang (32/32), dan fungsi (32/32) untuk empat berkas dalam scope.
+- halmos 0.3.3 (diukur 23 Desember 2026): 10 properti terbukti, antara lain jendela status kunci, dominasi status Compromised, sifat permanen status Revoked, dan pembatasan peran.
 - Slither dengan konfigurasi repositori: 0 hasil. Dua detektor dikecualikan (`timestamp`, `incorrect-equality`); alasannya ada di `docs/security.md`.
 - Uji mutasi manual: empat bug ditanam sementara di `IssuerRegistry` (status Revoked dapat dipulihkan; status Retired mengalahkan Compromised; kunci yang ditolak masih aktif satu detik; pensiun kunci tanpa jeda). Keempatnya terdeteksi oleh test, lalu kontrak dikembalikan. Mutasi ketiga awalnya lolos karena handler invarian jarang berhasil menolak kunci; handler diperbaiki sampai mutasi itu tertangkap.
 
