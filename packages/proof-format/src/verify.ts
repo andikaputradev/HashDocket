@@ -19,6 +19,7 @@ export interface AnchorRecord {
 export interface RevocationRecord {
   readonly reason: number;
   readonly revokedAt: bigint;
+  readonly revoker: Address;
 }
 
 export interface ChainReader {
@@ -44,6 +45,7 @@ export type VerificationCode =
   | "VALID_UNSIGNED"
   | "ANCHOR_VALID"
   | "REVOKED"
+  | "REVOCATION_DISPUTED"
   | "MODIFIED"
   | "NOT_ANCHORED"
   | "PROOF_INVALID"
@@ -216,6 +218,26 @@ export async function verifyDocument(
       continue;
     }
     if (revocation !== null) {
+      let revokerStatus: KeyStatus;
+      try {
+        revokerStatus = await reader.getKeyStatus(
+          reg,
+          issuerId,
+          revocation.revoker,
+          revocation.revokedAt,
+        );
+      } catch {
+        warnings.push("revoker key status could not be read");
+        return { ...anchored, code: "REVOKED", detail: "document was revoked", revocation };
+      }
+      if (revokerStatus === KeyStatus.Compromised) {
+        return {
+          ...anchored,
+          code: "REVOCATION_DISPUTED",
+          detail: "document was revoked by an issuer key that was later reported compromised",
+          revocation,
+        };
+      }
       return { ...anchored, code: "REVOKED", detail: "document was revoked", revocation };
     }
   }

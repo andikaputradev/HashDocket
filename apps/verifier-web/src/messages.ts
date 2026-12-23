@@ -29,6 +29,11 @@ export const RESULT_MESSAGES: Readonly<Record<VerificationCode, ResultMessage>> 
     body: "Penerbit telah mencabut dokumen ini.",
     tone: "bad",
   },
+  REVOCATION_DISPUTED: {
+    title: "Pencabutan disengketakan",
+    body: "Dokumen ini dicabut memakai kunci penerbit yang kemudian dilaporkan bocor, sehingga pencabutannya belum tentu dilakukan penerbit. Konfirmasi status dokumen langsung kepada penerbit.",
+    tone: "warn",
+  },
   MODIFIED: {
     title: "Tidak cocok",
     body: "Berkas ini berbeda dari dokumen yang diterbitkan. Berkas mungkin diubah atau dikonversi ulang.",
@@ -104,6 +109,10 @@ export function issuerDomain(did: string): string | null {
 const WARNINGS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^issuer is currently suspended$/, "Penerbit saat ini sedang ditangguhkan."],
   [/^issuer registration is revoked$/, "Registrasi penerbit telah dicabut."],
+  [
+    /^revoker key status could not be read$/,
+    "Status kunci yang mencabut dokumen tidak dapat dibaca, sehingga keabsahan pencabutan belum diperiksa.",
+  ],
   [/^(\d+) anchor chain\(s\) could not be read$/, "Sebagian jaringan jangkar tidak dapat dibaca."],
   [
     /^revocation registry on .+ could not be read$/,

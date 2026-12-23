@@ -98,7 +98,7 @@ Verifier menjalankan langkah berikut berurutan dan berhenti pada kegagalan perta
 7. Untuk setiap jangkar, baca `anchorOf(batchId)` dengan kuorum beberapa RPC. Root berbeda atau batch tidak ada: `NOT_ANCHORED`. Tidak ada jangkar yang terbaca: `CHAIN_UNAVAILABLE`.
 8. `issuedAt` lebih dari 300 detik setelah waktu jangkar paling awal: `PROOF_INVALID`.
 9. Baca `keyStatusAt(issuerId, signer, waktuJangkar)`. Dikompromikan: `KEY_COMPROMISED`. Tidak dikenal atau pensiun: `ISSUER_UNTRUSTED`. Penerbit tidak terdaftar: `ISSUER_UNTRUSTED`. Penerbit ditangguhkan atau dicabut saat ini menghasilkan peringatan, bukan penolakan.
-10. Baca `revocationOf(issuerId, leaf)` di setiap registry. Dicabut: `REVOKED`.
+10. Baca `revocationOf(issuerId, leaf)` di setiap registry. Bila dicabut, baca `keyStatusAt(issuerId, revoker, revokedAt)`. Compromised: `REVOCATION_DISPUTED`, karena pencabutan dibuat dengan kunci yang dinyatakan bocor. Selain itu: `REVOKED`. Bila status kunci pencabut tidak terbaca, hasilnya `REVOKED` dengan peringatan.
 11. Semua lolos: `VALID` bila PAdES sah, `VALID_UNSIGNED` bila PDF tidak bertanda tangan, `ANCHOR_VALID` bila PAdES belum diperiksa.
 
 Pencabutan disimpan per pasangan `(issuerId, leaf)`, sehingga satu penerbit tidak dapat memblokir atau memalsukan pencabutan dokumen penerbit lain.

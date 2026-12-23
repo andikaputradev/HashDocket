@@ -53,7 +53,7 @@ Verifikasi keaslian dokumen terjadi di verifier off-chain: verifier memeriksa ta
 
 **D3. Guardian berwenang luas.** Guardian dapat mencabut leaf apa pun untuk `issuerId` apa pun, termasuk yang tidak terdaftar, dan dapat menandai kunci bocor sejak waktu mana pun di masa lalu. Penandaan mundur membatalkan semua batch kunci itu sejak waktu tersebut. Ini disengaja untuk insiden, tetapi menuntut multisig dan prosedur tertulis.
 
-**D4. Status penerbit tidak memiliki riwayat.** `IssuerRegistry` hanya menyimpan status saat ini. Verifier menampilkan peringatan bila penerbit Suspended atau Revoked, tetapi tetap menilai dokumen lama berdasarkan status kunci pada waktu jangkar. Penerbit Suspended masih dapat mencabut dokumen.
+**D4. Status penerbit tidak memiliki riwayat.** `IssuerRegistry` hanya menyimpan status saat ini. Verifier menampilkan peringatan bila penerbit Suspended atau Revoked, tetapi tetap menilai dokumen lama berdasarkan status kunci pada waktu jangkar. Penerbit Suspended masih dapat mencabut dokumen, tetapi tidak dapat menerima kunci baru sampai statusnya kembali Active (ADR-0013).
 
 **D5. Waktu bergantung pada sequencer L2.** `block.timestamp` dipakai untuk waktu jangkar dan jendela kunci. Pergeseran waktu oleh sequencer tidak membuka pemalsuan, tetapi dapat menggeser batas tepat saat kunci dipensiunkan atau dikompromikan.
 
@@ -62,6 +62,8 @@ Verifikasi keaslian dokumen terjadi di verifier off-chain: verifier memeriksa ta
 **D7. Pencabutan tidak dapat di-pause.** Hanya `AnchorRegistry` yang memiliki pause. Pencabutan sengaja selalu tersedia agar dokumen bermasalah dapat dicabut saat insiden.
 
 **D8. Batch yang ditandatangani menjelang pensiun kunci.** Verifier menilai kunci pada waktu jangkar, bukan waktu tanda tangan. Batch yang ditandatangani sebelum `validUntil` tetapi baru dijangkarkan sesudahnya akan ditolak. Worker hanya menyegel batch bila kunci masih Active saat ini dan `KEY_GUARD_MARGIN_MINUTES` (bawaan 60) ke depan.
+
+**D9. Pemulihan setelah kunci bocor (ADR-0013).** Guardian dapat memajukan `compromisedAt` ke waktu yang lebih awal, tetapi tidak dapat memundurkannya. Pencabutan yang dicatat kunci yang kemudian dinyatakan bocor tetap tersimpan di kontrak; verifier menampilkannya sebagai `REVOCATION_DISPUTED`, bukan `REVOKED`, sehingga pencabutan sah oleh penerbit yang terjadi setelah waktu bocor juga tampil disengketakan dan perlu dikonfirmasi ke penerbit.
 
 ## Hal yang sudah diketahui
 

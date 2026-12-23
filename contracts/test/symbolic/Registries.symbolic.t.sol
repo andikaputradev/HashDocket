@@ -116,6 +116,33 @@ contract RegistriesSymbolicTest is Test {
         } catch {}
     }
 
+    function check_compromiseOnlyMovesEarlier(uint64 first, uint64 second) public {
+        vm.warp(START + 30 days);
+        vm.assume(first != 0 && first <= block.timestamp);
+        vm.assume(second != 0 && second <= block.timestamp);
+        vm.startPrank(guardian);
+        issuers.markCompromised(ISSUER, signer, first);
+        try issuers.markCompromised(ISSUER, signer, second) {
+            assertTrue(second < first);
+        } catch {
+            assertTrue(second >= first);
+        }
+        vm.stopPrank();
+        uint64 expected = second < first ? second : first;
+        assertEq(issuers.keyOf(ISSUER, signer).compromisedAt, expected);
+    }
+
+    function check_suspendedIssuerGetsNoNewKeys(address newSigner) public {
+        vm.assume(newSigner != address(0) && newSigner != signer);
+        vm.startPrank(governor);
+        issuers.setIssuerStatus(ISSUER, IssuerRegistry.IssuerStatus.Suspended);
+        try issuers.addKey(ISSUER, newSigner) {
+            assertTrue(false);
+        } catch {}
+        vm.stopPrank();
+        assertEq(issuers.keyOf(ISSUER, newSigner).validFrom, 0);
+    }
+
     function check_guardianReasonBounds(uint8 reason, bytes32 leaf) public {
         vm.assume(leaf != bytes32(0));
         vm.prank(guardian);

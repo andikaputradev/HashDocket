@@ -55,6 +55,7 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
     error IssuerAlreadyRegistered(bytes32 issuerId);
     error IssuerNotRegistered(bytes32 issuerId);
     error IssuerPermanentlyRevoked(bytes32 issuerId);
+    error IssuerNotActive(bytes32 issuerId);
     error InvalidIssuerStatus();
     error KeyAlreadyRegistered(bytes32 issuerId, address signer);
     error KeyNotRegistered(bytes32 issuerId, address signer);
@@ -106,6 +107,7 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
     function addKey(bytes32 issuerId, address signer) external onlyRole(GOVERNOR_ROLE) {
         Issuer storage issuer = _requireIssuer(issuerId);
         if (issuer.status == IssuerStatus.Revoked) revert IssuerPermanentlyRevoked(issuerId);
+        if (issuer.status != IssuerStatus.Active) revert IssuerNotActive(issuerId);
         if (signer == address(0)) revert ZeroAddress();
         KeyRecord storage key = _keys[issuerId][signer];
         if (key.validFrom != 0) revert KeyAlreadyRegistered(issuerId, signer);
@@ -140,7 +142,9 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
         onlyRole(GUARDIAN_ROLE)
     {
         KeyRecord storage key = _requireKey(issuerId, signer);
-        if (key.compromisedAt != 0) revert KeyAlreadyCompromised(issuerId, signer);
+        if (key.compromisedAt != 0 && since >= key.compromisedAt) {
+            revert KeyAlreadyCompromised(issuerId, signer);
+        }
         if (since == 0 || since > block.timestamp) revert CompromiseTimeInvalid(since);
         key.compromisedAt = since;
         emit KeyCompromised(issuerId, signer, since);
@@ -154,16 +158,18 @@ contract IssuerRegistry is AccessControlDefaultAdminRules {
         return _keys[issuerId][signer];
     }
 
-    function keyStatusAt(bytes32 issuerId, address signer, uint64 at)
+    function keyStatusAt(bytes32 issuerId, address signer, uint64 timestamp)
         public
         view
         returns (KeyStatus)
     {
         KeyRecord memory key = _keys[issuerId][signer];
         if (key.validFrom == 0) return KeyStatus.Unknown;
-        if (key.compromisedAt != 0 && at >= key.compromisedAt) return KeyStatus.Compromised;
-        if (at < key.validFrom) return KeyStatus.Unknown;
-        if (key.validUntil != 0 && at >= key.validUntil) return KeyStatus.Retired;
+        if (key.compromisedAt != 0 && timestamp >= key.compromisedAt) {
+            return KeyStatus.Compromised;
+        }
+        if (timestamp < key.validFrom) return KeyStatus.Unknown;
+        if (key.validUntil != 0 && timestamp >= key.validUntil) return KeyStatus.Retired;
         return KeyStatus.Active;
     }
 

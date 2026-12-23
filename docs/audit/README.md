@@ -16,11 +16,11 @@ Commit yang diaudit dibekukan dengan tag git sebelum paket dikirim ke auditor. P
 
 | Berkas                                 |   nSLOC | Peran                                                                                    |
 | -------------------------------------- | ------: | ---------------------------------------------------------------------------------------- |
-| `contracts/src/IssuerRegistry.sol`     |     165 | Daftar penerbit, status penerbit, riwayat kunci, jeda aktivasi, penolakan kunci tertunda |
+| `contracts/src/IssuerRegistry.sol`     |     171 | Daftar penerbit, status penerbit, riwayat kunci, jeda aktivasi, penolakan kunci tertunda |
 | `contracts/src/AnchorRegistry.sol`     |      65 | Penyimpanan super root batch, dapat di-pause                                             |
 | `contracts/src/RevocationRegistry.sol` |      82 | Pencabutan dokumen oleh kunci penerbit atau guardian                                     |
 | `contracts/src/HashDocketHashes.sol`   |      69 | Konstanta tag, digest EIP-712, fungsi leaf                                               |
-| **Total**                              | **381** |                                                                                          |
+| **Total**                              | **387** |                                                                                          |
 
 nSLOC dihitung sebagai baris yang tidak kosong dan bukan komentar.
 
@@ -61,11 +61,11 @@ cd contracts
 
 ## Hasil alat otomatis
 
-Diukur lokal pada 22 Desember 2026 di commit yang memuat dokumen ini.
+Diukur lokal pada 23 Desember 2026 di commit yang memuat dokumen ini.
 
-- `forge test` dengan profil `ci`: 67 test lolos, termasuk 12 invarian dan 5 fuzz test.
-- `forge coverage`: 100% baris (136/136), pernyataan (168/168), cabang (32/32), dan fungsi (32/32) untuk empat berkas dalam scope.
-- halmos 0.3.3 (diukur 23 Desember 2026): 10 properti terbukti, antara lain jendela status kunci, dominasi status Compromised, sifat permanen status Revoked, dan pembatasan peran.
+- `forge test` dengan profil `ci`: 71 test lolos, termasuk 14 invarian dan 5 fuzz test.
+- `forge coverage`: 100% baris (139/139), pernyataan (172/172), cabang (33/33), dan fungsi (32/32) untuk empat berkas dalam scope.
+- halmos 0.3.3: 12 properti terbukti, antara lain jendela status kunci, dominasi status Compromised, waktu kompromi yang hanya dapat dimajukan, sifat permanen status Revoked, penolakan kunci baru untuk penerbit Suspended, dan pembatasan peran.
 - Slither dengan konfigurasi repositori: 0 hasil. Dua detektor dikecualikan (`timestamp`, `incorrect-equality`); alasannya ada di `docs/security.md`.
 - Uji mutasi manual: empat bug ditanam sementara di `IssuerRegistry` (status Revoked dapat dipulihkan; status Retired mengalahkan Compromised; kunci yang ditolak masih aktif satu detik; pensiun kunci tanpa jeda). Keempatnya terdeteksi oleh test, lalu kontrak dikembalikan. Mutasi ketiga awalnya lolos karena handler invarian jarang berhasil menolak kunci; handler diperbaiki sampai mutasi itu tertangkap.
 
@@ -73,17 +73,18 @@ Cakupan 100% berarti setiap cabang dieksekusi, bukan berarti setiap perilaku ben
 
 ## Perkiraan gas eksekusi
 
-Dari `forge test --gas-report` lokal. Angka ini gas eksekusi EVM saja; biaya data L1 pada rollup L2 belum termasuk dan harus diukur di testnet L2 terpilih.
+Dari `forge test --gas-report` lokal. Angka ini gas eksekusi EVM saja; biaya data L1 pada rollup L2 belum termasuk dan harus diukur di testnet L2 terpilih. Median bergantung pada input fuzz dan invarian, sehingga dapat bergeser antar-run.
 
 | Fungsi                              | Median |   Maks |
 | ----------------------------------- | -----: | -----: |
 | `AnchorRegistry.anchor`             | 101161 | 138173 |
-| `RevocationRegistry.revoke`         |  37183 |  84303 |
+| `RevocationRegistry.revoke`         |  67203 |  84303 |
 | `IssuerRegistry.registerIssuer`     |  71223 |  71223 |
-| `IssuerRegistry.addKey`             |  51466 |  51466 |
+| `IssuerRegistry.addKey`             |  51621 |  51621 |
 | `IssuerRegistry.retireKey`          |  32143 |  32143 |
-| `IssuerRegistry.rejectPendingKey`   |  36268 |  43201 |
-| `IssuerRegistry.keyStatusAt` (view) |   3129 |   3226 |
+| `IssuerRegistry.markCompromised`    |  32363 |  32506 |
+| `IssuerRegistry.rejectPendingKey`   |  31469 |  43213 |
+| `IssuerRegistry.keyStatusAt` (view) |   3119 |   3226 |
 
 ## Yang kami minta dari auditor
 

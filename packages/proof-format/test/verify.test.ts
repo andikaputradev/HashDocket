@@ -15,7 +15,9 @@ interface FakeState {
   issuerStatus: IssuerStatus;
   keyStatus: KeyStatus;
   revocation: RevocationRecord | null;
+  revokerKeyStatus: KeyStatus | "error";
   lastKeyQuery?: { signer: Address; at: bigint };
+  revokerQuery?: { signer: Address; at: bigint };
 }
 
 function fakeReader(overrides: Partial<FakeState> = {}): ChainReader & { state: FakeState } {
@@ -24,6 +26,7 @@ function fakeReader(overrides: Partial<FakeState> = {}): ChainReader & { state: 
     issuerStatus: IssuerStatus.Active,
     keyStatus: KeyStatus.Active,
     revocation: null,
+    revokerKeyStatus: KeyStatus.Active,
     ...overrides,
   };
   return {
@@ -36,6 +39,11 @@ function fakeReader(overrides: Partial<FakeState> = {}): ChainReader & { state: 
       return Promise.resolve(state.issuerStatus);
     },
     getKeyStatus(_registry, _issuerId, signer, at) {
+      if (state.revocation !== null && signer === state.revocation.revoker) {
+        state.revokerQuery = { signer, at };
+        if (state.revokerKeyStatus === "error") return Promise.reject(new Error("rpc down"));
+        return Promise.resolve(state.revokerKeyStatus);
+      }
       state.lastKeyQuery = { signer, at };
       return Promise.resolve(state.keyStatus);
     },
@@ -130,11 +138,44 @@ describe("verifyDocument", () => {
     expect(result.code).toBe("KEY_COMPROMISED");
   });
 
+  const revoker: Address = "0x00000000000000000000000000000000000000aa";
+
   it("returns REVOKED with the revocation record", async () => {
-    const revocation = { reason: 1, revokedAt: 1797900000n };
-    const result = await verifyDocument({ proof: proofAt(1) }, fakeReader({ revocation }));
+    const revocation = { reason: 1, revokedAt: 1797900000n, revoker };
+    const reader = fakeReader({ revocation });
+    const result = await verifyDocument({ proof: proofAt(1) }, reader);
     expect(result.code).toBe("REVOKED");
     expect(result.revocation).toEqual(revocation);
+    expect(reader.state.revokerQuery).toEqual({ signer: revoker, at: 1797900000n });
+  });
+
+  it("returns REVOKED for a guardian revocation", async () => {
+    const revocation = { reason: 4, revokedAt: 1797900000n, revoker };
+    const result = await verifyDocument(
+      { proof: proofAt(1) },
+      fakeReader({ revocation, revokerKeyStatus: KeyStatus.Unknown }),
+    );
+    expect(result.code).toBe("REVOKED");
+  });
+
+  it("returns REVOCATION_DISPUTED when the revoking key was compromised at revocation time", async () => {
+    const revocation = { reason: 1, revokedAt: 1797900000n, revoker };
+    const result = await verifyDocument(
+      { proof: proofAt(1) },
+      fakeReader({ revocation, revokerKeyStatus: KeyStatus.Compromised }),
+    );
+    expect(result.code).toBe("REVOCATION_DISPUTED");
+    expect(result.revocation).toEqual(revocation);
+  });
+
+  it("keeps REVOKED with a warning when the revoking key cannot be read", async () => {
+    const revocation = { reason: 1, revokedAt: 1797900000n, revoker };
+    const result = await verifyDocument(
+      { proof: proofAt(1) },
+      fakeReader({ revocation, revokerKeyStatus: "error" }),
+    );
+    expect(result.code).toBe("REVOKED");
+    expect(result.warnings).toContain("revoker key status could not be read");
   });
 
   it("warns but still verifies when the issuer is suspended now", async () => {

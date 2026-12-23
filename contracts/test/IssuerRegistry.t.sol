@@ -211,6 +211,48 @@ contract IssuerRegistryTest is BaseTest {
         vm.stopPrank();
     }
 
+    function test_GuardianCanMoveCompromiseEarlierOnly() public {
+        _registerIssuer(ISSUER, signer);
+        vm.warp(block.timestamp + 10 days);
+        uint64 reported = uint64(block.timestamp - 1 hours);
+        uint64 actual = uint64(block.timestamp - 3 days);
+        vm.startPrank(guardian);
+        issuers.markCompromised(ISSUER, signer, reported);
+        assertEq(
+            uint8(issuers.keyStatusAt(ISSUER, signer, actual)),
+            uint8(IssuerRegistry.KeyStatus.Active)
+        );
+
+        vm.expectEmit(address(issuers));
+        emit IssuerRegistry.KeyCompromised(ISSUER, signer, actual);
+        issuers.markCompromised(ISSUER, signer, actual);
+        assertEq(issuers.keyOf(ISSUER, signer).compromisedAt, actual);
+        assertEq(
+            uint8(issuers.keyStatusAt(ISSUER, signer, actual)),
+            uint8(IssuerRegistry.KeyStatus.Compromised)
+        );
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IssuerRegistry.KeyAlreadyCompromised.selector, ISSUER, signer)
+        );
+        issuers.markCompromised(ISSUER, signer, reported);
+        vm.stopPrank();
+        assertEq(issuers.keyOf(ISSUER, signer).compromisedAt, actual);
+    }
+
+    function test_RevertWhen_AddingAKeyToASuspendedIssuer() public {
+        _registerIssuer(ISSUER, signer);
+        address next = makeAddr("next-signer");
+        vm.startPrank(governor);
+        issuers.setIssuerStatus(ISSUER, IssuerRegistry.IssuerStatus.Suspended);
+        vm.expectRevert(abi.encodeWithSelector(IssuerRegistry.IssuerNotActive.selector, ISSUER));
+        issuers.addKey(ISSUER, next);
+        issuers.setIssuerStatus(ISSUER, IssuerRegistry.IssuerStatus.Active);
+        issuers.addKey(ISSUER, next);
+        vm.stopPrank();
+        assertGt(issuers.keyOf(ISSUER, next).validFrom, 0);
+    }
+
     function _rejection(uint256 approverKey, address pending) internal view returns (bytes memory) {
         uint64 validFrom = issuers.keyOf(ISSUER, pending).validFrom;
         return _sign(approverKey, HashDocketHashes.keyRejectionDigest(ISSUER, pending, validFrom));

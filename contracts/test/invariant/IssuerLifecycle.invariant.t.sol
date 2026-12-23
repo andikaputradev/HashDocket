@@ -23,6 +23,8 @@ contract IssuerLifecycleHandler is Test {
         firstSeen;
     uint256 public calls;
     uint256 public keysAddedAfterRevocation;
+    uint256 public keysAddedToSuspendedIssuers;
+    uint256 public compromiseMovedLater;
     uint256 public delayViolations;
     uint256 public rejections;
     mapping(bytes32 issuerId => mapping(address signer => bool)) public rejected;
@@ -85,16 +87,20 @@ contract IssuerLifecycleHandler is Test {
         } catch {}
     }
 
+    function addKeyWhileSuspended(uint8 i, uint8 j) external {
+        bytes32 id = issuerPool[i % 3];
+        if (registry.issuerOf(id).status != IssuerRegistry.IssuerStatus.Suspended) return;
+        address signer = signerPool[j % 3];
+        vm.prank(governor);
+        try registry.addKey(id, signer) {
+            keysAddedToSuspendedIssuers++;
+        } catch {}
+    }
+
     function addKey(uint8 i, uint8 j) external {
         bytes32 id = issuerPool[i % 3];
         address signer = signerPool[j % 3];
-        IssuerRegistry.IssuerStatus status = registry.issuerOf(id).status;
-        if (
-            status == IssuerRegistry.IssuerStatus.None
-                || status == IssuerRegistry.IssuerStatus.Revoked
-        ) {
-            return;
-        }
+        if (registry.issuerOf(id).status != IssuerRegistry.IssuerStatus.Active) return;
         if (registry.keyOf(id, signer).validFrom != 0) return;
         vm.prank(governor);
         registry.addKey(id, signer);
@@ -126,12 +132,14 @@ contract IssuerLifecycleHandler is Test {
         bytes32 id = issuerPool[i % 3];
         address signer = signerPool[j % 3];
         IssuerRegistry.KeyRecord memory key = registry.keyOf(id, signer);
-        if (key.validFrom == 0 || key.compromisedAt != 0) return;
+        if (key.validFrom == 0) return;
         uint64 since = uint64(block.timestamp - bound(backBy, 0, block.timestamp - 1));
         vm.prank(guardian);
-        registry.markCompromised(id, signer, since);
-        _remember(id, signer);
-        calls++;
+        try registry.markCompromised(id, signer, since) {
+            if (key.compromisedAt != 0 && since >= key.compromisedAt) compromiseMovedLater++;
+            _remember(id, signer);
+            calls++;
+        } catch {}
     }
 
     function reject(uint8 i, uint8 j, uint8 a) external {
@@ -194,6 +202,14 @@ contract IssuerLifecycleInvariantTest is Test {
         assertEq(handler.keysAddedAfterRevocation(), 0);
     }
 
+    function invariant_SuspendedIssuersGetNoNewKeys() public view {
+        assertEq(handler.keysAddedToSuspendedIssuers(), 0);
+    }
+
+    function invariant_CompromiseTimeOnlyMovesEarlier() public view {
+        assertEq(handler.compromiseMovedLater(), 0);
+    }
+
     function invariant_ActivationDelayAppliesToEveryKeyChange() public view {
         assertEq(handler.delayViolations(), 0);
     }
@@ -206,7 +222,8 @@ contract IssuerLifecycleInvariantTest is Test {
                 address signer = handler.signerAt(j);
                 if (!handler.rejected(id, signer)) continue;
                 IssuerRegistry.KeyRecord memory key = registry.keyOf(id, signer);
-                assertEq(key.compromisedAt, key.validFrom);
+                assertGt(key.compromisedAt, 0);
+                assertLe(key.compromisedAt, key.validFrom);
                 assertTrue(
                     registry.keyStatusAt(id, signer, nowTs) != IssuerRegistry.KeyStatus.Active
                 );
@@ -218,7 +235,7 @@ contract IssuerLifecycleInvariantTest is Test {
         }
     }
 
-    function invariant_KeyHistoryIsWriteOnce() public view {
+    function invariant_KeyWindowIsWriteOnceAndCompromiseOnlyMovesEarlier() public view {
         for (uint256 i = 0; i < 3; i++) {
             for (uint256 j = 0; j < 3; j++) {
                 bytes32 id = handler.issuerAt(i);
@@ -227,7 +244,10 @@ contract IssuerLifecycleInvariantTest is Test {
                 IssuerRegistry.KeyRecord memory key = registry.keyOf(id, signer);
                 if (first.validFrom != 0) assertEq(key.validFrom, first.validFrom);
                 if (first.validUntil != 0) assertEq(key.validUntil, first.validUntil);
-                if (first.compromisedAt != 0) assertEq(key.compromisedAt, first.compromisedAt);
+                if (first.compromisedAt != 0) {
+                    assertGt(key.compromisedAt, 0);
+                    assertLe(key.compromisedAt, first.compromisedAt);
+                }
             }
         }
     }

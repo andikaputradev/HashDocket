@@ -44,7 +44,7 @@ export const issuerRegistryAbi = [
     inputs: [
       { name: "issuerId", type: "bytes32" },
       { name: "signer", type: "address" },
-      { name: "at", type: "uint64" },
+      { name: "timestamp", type: "uint64" },
     ],
     outputs: [{ name: "", type: "uint8" }],
   },
@@ -205,7 +205,9 @@ export class ViemChainReader implements ChainReader {
         functionName: "revocationOf",
         args: [issuerId, leaf],
       });
-      return r.revokedAt === 0n ? null : { reason: r.reason, revokedAt: r.revokedAt };
+      return r.revokedAt === 0n
+        ? null
+        : { reason: r.reason, revokedAt: r.revokedAt, revoker: r.revoker };
     });
   }
 }

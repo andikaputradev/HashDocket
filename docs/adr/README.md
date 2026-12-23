@@ -14,3 +14,4 @@
 | [ADR-0010](0010-upgradeability.md)          | Kontrak tanpa proxy                                 | Diusulkan                 |
 | [ADR-0011](0011-qr-dan-url.md)              | Isi QR dan URL verifikasi                           | Diusulkan                 |
 | [ADR-0012](0012-jeda-aktivasi-kunci.md)     | Jeda aktivasi kunci penerbit                        | Diterima 22 Desember 2026 |
+| [ADR-0013](0013-pemulihan-kunci-bocor.md)   | Pemulihan setelah kunci penerbit bocor              | Diterima 23 Desember 2026 |
