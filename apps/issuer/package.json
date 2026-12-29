@@ -17,7 +17,7 @@
     "issuer:reject-key": "node dist/cli.js reject-key"
   },
   "dependencies": {
-    "@aws-sdk/client-kms": "3.1195.0",
+    "@aws-sdk/client-kms": "3.1197.0",
     "@fastify/cookie": "11.1.6",
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
